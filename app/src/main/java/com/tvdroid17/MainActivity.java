@@ -378,6 +378,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         updateArtworkTarget();
         artworkView.setBackdropBlurred(false);
         homeResumed = true;
+        startupCover.animate().cancel();
+        startupCover.setAlpha(1f);
         startupCover.setVisibility(View.VISIBLE);
         handler.removeCallbacks(startupCoverTimeout);
         handler.postDelayed(startupCoverTimeout, STARTUP_ARTWORK_GRACE_MS);
@@ -414,7 +416,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private void revealStartupContent() {
         if (!homeResumed || startupCover == null) return;
         handler.removeCallbacks(startupCoverTimeout);
-        startupCover.setVisibility(View.GONE);
+        // The black cover fades out over the same duration as the first slide, so the home
+        // screen appears in one gesture instead of a hard cut.
+        startupCover.animate().cancel();
+        startupCover.animate().alpha(0f).setDuration(ArtworkBackdropView.SLIDE_TRANSITION_MS)
+                .withEndAction(() -> {
+                    if (startupCover != null) startupCover.setVisibility(View.GONE);
+                }).start();
     }
 
     @Override
@@ -785,7 +793,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             detailsFrameRevision = frameRevision;
             details.animate().cancel();
             details.setAlpha(0f);
-            if (!controlsVisible) details.animate().alpha(1f).setDuration(600).start();
+            // Same tempo as the artwork and the logo/title: one single slide gesture.
+            if (!controlsVisible) details.animate().alpha(1f)
+                    .setDuration(ArtworkBackdropView.SLIDE_TRANSITION_MS).start();
             // Resolve trailer metadata as soon as this film or series is displayed. If selected,
             // the player can then warm up during the five-second dwell instead of starting cold.
             if (available) prepareTrailerLookup(item);

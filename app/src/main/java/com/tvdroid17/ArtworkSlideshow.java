@@ -121,7 +121,7 @@ final class ArtworkSlideshow {
         if (pending != null) pending.cancel(true);
         client.cancel();
         failedPosition = -1;
-        loadSlot(target, true);
+        loadSlot(target);
     }
 
     private void cancelAndClear() {
@@ -141,10 +141,10 @@ final class ArtworkSlideshow {
         nextDeadline = 0L;
         remainingAutoAdvanceMs = INTERVAL_MS;
         if (!resumed || !online || !ArtworkPolicy.canAutoAdvance(held)) return;
-        loadSlot(position, false);
+        loadSlot(position);
     }
 
-    private void loadSlot(int target, boolean manual) {
+    private void loadSlot(int target) {
         final int version = ++generation;
         final List<ArtworkPolicy.Item> known = catalogue;
         final boolean refresh = known.isEmpty() || SystemClock.elapsedRealtime() - catalogueTime >= CATALOGUE_AGE_MS;
@@ -176,9 +176,9 @@ final class ArtworkSlideshow {
                     failedPosition = -1;
                     requestedPosition = -1;
                     boolean translate = frenchDescriptions.isConfigured();
-                    // Manual navigation displays the loaded title directly; only the automatic
-                    // carousel crossfades.
-                    view.show(frame, translate, manual);
+                    // Every slide change is one gesture: the artwork, the logo and title and
+                    // the details block fade over the same duration, manual navigation included.
+                    view.show(frame, translate);
                     loadFrenchDescription(item, frame.item.description);
                     scheduleNext(INTERVAL_MS);
                 });

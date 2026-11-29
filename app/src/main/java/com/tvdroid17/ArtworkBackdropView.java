@@ -29,6 +29,12 @@ import java.util.concurrent.Executors;
 /** Two transient image layers crossfade as a unit, including the top-left logo/title. */
 public class ArtworkBackdropView extends FrameLayout {
     private static final long ARTWORK_FADE_MS = 600L;
+    /**
+     * The slide transition is one gesture: the artwork, the logo and title, and the genre,
+     * description and watch button blocks all fade over the same duration, manual navigation
+     * and the first slide included.
+     */
+    static final long SLIDE_TRANSITION_MS = 600L;
     private static final long BACKDROP_BLUR_FADE_MS = 300L;
     private final Layer[] layers = new Layer[2];
     private int front = -1;
@@ -48,7 +54,7 @@ public class ArtworkBackdropView extends FrameLayout {
     private Layer pendingShowLayer, pendingShowOldLayer;
     private CinemetaClient.Frame pendingShowFrame;
     private int pendingShowVersion, pendingShowNext;
-    private boolean pendingShowDescription, pendingShowImmediate;
+    private boolean pendingShowDescription;
     private Bitmap testBackground;
     private long frameRevision, contentRevision;
 
@@ -66,15 +72,8 @@ public class ArtworkBackdropView extends FrameLayout {
         show(artwork, false);
     }
 
+    /** Shows a slide: the artwork, the logo and title and the details block fade together. */
     void show(CinemetaClient.Frame artwork, boolean descriptionPending) {
-        show(artwork, descriptionPending, false);
-    }
-
-    /**
-     * @param immediate manual navigation shows the loaded title directly, without a crossfade;
-     *                  the automatic carousel keeps its 600 ms fade.
-     */
-    void show(CinemetaClient.Frame artwork, boolean descriptionPending, boolean immediate) {
         clearPendingShow();
         int version = ++transition;
         Layer old = front < 0 ? null : layers[front];
@@ -113,15 +112,14 @@ public class ArtworkBackdropView extends FrameLayout {
             pendingShowVersion = version;
             pendingShowNext = next;
             pendingShowDescription = descriptionPending;
-            pendingShowImmediate = immediate;
             requestBlur(incoming);
             return;
         }
         applyBlurMode(incoming);
-        finishShow(artwork, descriptionPending, immediate, incoming, old, version, next);
+        finishShow(artwork, descriptionPending, incoming, old, version, next);
     }
 
-    private void finishShow(CinemetaClient.Frame artwork, boolean descriptionPending, boolean immediate,
+    private void finishShow(CinemetaClient.Frame artwork, boolean descriptionPending,
                             Layer incoming, Layer old, int version, int next) {
         if (version != transition) return;
         if (backdropBlurred && incoming.blurredBackground != null) {
@@ -136,22 +134,17 @@ public class ArtworkBackdropView extends FrameLayout {
         }
         incoming.bringToFront();
         incoming.setVisibility(VISIBLE);
-        if (immediate) {
-            // Manual navigation: swap instantly, no fade, old layer released at once.
-            incoming.animate().cancel();
-            incoming.setAlpha(1f);
-            if (old != null) old.clear();
-        } else {
-            incoming.setAlpha(0f);
-            // Keep the old layer under the new one during the automatic crossfade.
-            incoming.animate().alpha(1f).withLayer().setDuration(old == null ? 180 : ARTWORK_FADE_MS)
-                    .setInterpolator(new DecelerateInterpolator(1.3f))
-                    .setUpdateListener(animation -> notifyVisualChangedThrottled())
-                    .withEndAction(() -> {
-                        if (transition == version && old != null) old.clear();
-                        notifyVisualChanged();
-                    }).start();
-        }
+        incoming.setAlpha(0f);
+        // The old layer stays under the new one during the crossfade.
+        incoming.animate().alpha(1f).withLayer().setDuration(ARTWORK_FADE_MS)
+                .setInterpolator(new DecelerateInterpolator(1.3f))
+                .setUpdateListener(animation -> notifyVisualChangedThrottled())
+                .withEndAction(() -> {
+                    if (transition == version && old != null) old.clear();
+                    notifyVisualChanged();
+                }).start();
+        // The logo and title fade with the artwork, over the same duration.
+        incoming.fadeBrandingIn(ARTWORK_FADE_MS);
         front = next;
         item = artwork.item;
         this.descriptionPending = descriptionPending;
@@ -174,10 +167,10 @@ public class ArtworkBackdropView extends FrameLayout {
         Layer old = pendingShowOldLayer;
         CinemetaClient.Frame artwork = pendingShowFrame;
         int version = pendingShowVersion, next = pendingShowNext;
-        boolean description = pendingShowDescription, immediate = pendingShowImmediate;
+        boolean description = pendingShowDescription;
         clearPendingShow();
         if (!useBlur) applyBlurMode(incoming);
-        finishShow(artwork, description, immediate, incoming, old, version, next);
+        finishShow(artwork, description, incoming, old, version, next);
     }
 
     ArtworkPolicy.Item currentItem() { return item; }
@@ -309,6 +302,8 @@ public class ArtworkBackdropView extends FrameLayout {
             layer.hasTitle = true;
         }
         layer.applyBrandingVisibility(backdropBlurred);
+        // A logo that arrives after the slide started fades in over the same duration.
+        if (!backdropBlurred) layer.fadeBrandingIn(SLIDE_TRANSITION_MS);
         if (changed != null) changed.run();
         notifyVisualChanged();
     }
@@ -615,6 +610,21 @@ public class ArtworkBackdropView extends FrameLayout {
         void applyBrandingVisibility(boolean hidden) {
             logo.setVisibility(!hidden && hasLogo ? VISIBLE : GONE);
             title.setVisibility(!hidden && hasTitle ? VISIBLE : GONE);
+        }
+
+        /**
+         * The logo and title of the incoming slide fade in with the artwork, so the whole
+         * slide changes in one gesture. The outgoing one simply goes: it is covered by the
+         * incoming layer.
+         */
+        void fadeBrandingIn(long duration) {
+            if (!hasLogo && !hasTitle) return;
+            logo.animate().cancel();
+            title.animate().cancel();
+            logo.setAlpha(hasLogo ? 0f : 1f);
+            title.setAlpha(hasTitle ? 0f : 1f);
+            if (hasLogo) logo.animate().alpha(1f).setDuration(duration).start();
+            if (hasTitle) title.animate().alpha(1f).setDuration(duration).start();
         }
 
         void fadeBlurTo(boolean blurred) {
