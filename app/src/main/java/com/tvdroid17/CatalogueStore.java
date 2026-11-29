@@ -27,7 +27,7 @@ final class CatalogueStore {
                 ArtworkPolicy.Item value = new ArtworkPolicy.Item(item.getString("type"), item.getString("id"),
                         item.getString("name"), item.getString("background"), item.optString("logo"),
                         item.optString("genres"), item.optString("description"));
-                if (PlayTorrioDetails.supports(value) && ArtworkPolicy.isImageUrl(value.background)) items.add(value);
+                if (ArtworkPolicy.hasDetail(value) && ArtworkPolicy.isImageUrl(value.background)) items.add(value);
             }
         } catch (Exception invalid) { items.clear(); }
         return items;

@@ -91,7 +91,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private DockDecoration dockDecoration;
     private ArtworkSlideshow artworkSlideshow;
     private ArtworkBackdropView artworkView;
-    private View artworkTarget, artworkHint;
+    private View artworkTarget;
     private View artworkDetails;
     private View startupCover;
     private TrailerClient trailerClient;
@@ -213,7 +213,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         artworkSlideshow = new ArtworkSlideshow(artworkView);
         trailerClient = new TrailerClient(this);
         artworkTarget = findViewById(R.id.artworkTarget);
-        artworkHint = findViewById(R.id.artworkHint);
         artworkDetails = findViewById(R.id.artworkDetails);
         artworkView.setArtworkChangedListener(() -> {
             updateArtworkTarget();
@@ -228,7 +227,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             else clearTrailerFocus();
             artworkSlideshow.setHeld(focused);
             artworkView.setArtworkSelected(focused);
-            artworkHint.setVisibility(focused ? View.VISIBLE : View.INVISIBLE);
             artworkDetails.setVisibility(focused ? View.VISIBLE : View.INVISIBLE);
             if (focused) artworkTarget.setAlpha(1f);
             else {
@@ -241,10 +239,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         artworkTarget.setOnKeyListener((v, key, event) -> {
             if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
             if (key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER) {
-                if (event.getRepeatCount() == 0 && PlayTorrioDetails.isInstalled(this)) {
-                    Intent detail = PlayTorrioDetails.intent(artworkView.currentItem());
-                    if (detail != null) open(detail);
-                }
+                // No streaming app is wired to the artwork any more: the button does nothing.
                 return true;
             }
             if (key == KeyEvent.KEYCODE_DPAD_UP) {
@@ -268,9 +263,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             return false;
         });
         artworkTarget.setOnClickListener(v -> {
-            if (!PlayTorrioDetails.isInstalled(this)) return;
-            Intent detail = PlayTorrioDetails.intent(artworkView.currentItem());
-            if (detail != null) open(detail);
+            // Nothing to open: the artwork is only a backdrop for the description.
         });
         btnWifi = findViewById(R.id.btnWifi);
 
@@ -280,7 +273,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         grid.setItemAnimator(null);
         dockDecoration = new DockDecoration(COLUMNS, density, artworkView);
         inputsPanel = new InputsPanel(this, findViewById(R.id.btnSettings), dockDecoration.sharedGlass());
-        if (artworkHint != null) artworkHint.setBackground(dockDecoration.materialFor(artworkHint, 17f));
         View statusCapsule = findViewById(R.id.statusCapsule);
         if (statusCapsule != null) statusCapsule.setBackground(dockDecoration.materialFor(statusCapsule, 16f));
         View topButtons = findViewById(R.id.topButtons);
@@ -506,7 +498,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         trailerPlayerReady = false;
         trailerPlayRequested = false;
         if (selected == null || trailerClient == null || !trailerClient.isConfigured()
-                || !PlayTorrioDetails.supports(selected)) return;
+                || !ArtworkPolicy.hasDetail(selected)) return;
         String itemKey = trailerItemKey(selected);
         trailerLookupDone = completedTrailerLookups.contains(itemKey);
         pendingTrailerKey = trailerKeyCache.get(itemKey);
@@ -569,7 +561,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private void prepareTrailerLookup(ArtworkPolicy.Item item) {
         if (item == null || trailerClient == null || !trailerClient.isConfigured()
-                || !PlayTorrioDetails.supports(item)) return;
+                || !ArtworkPolicy.hasDetail(item)) return;
         String key = trailerItemKey(item);
         if (completedTrailerLookups.contains(key)) {
             if (artworkView.currentItem() == item) {
@@ -777,14 +769,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     private boolean focusArtwork() {
-        return PlayTorrioDetails.isInstalled(this)
-                && PlayTorrioDetails.supports(artworkView.currentItem()) && artworkTarget.requestFocus();
+        return ArtworkPolicy.hasDetail(artworkView.currentItem()) && artworkTarget.requestFocus();
     }
 
     private void updateArtworkTarget() {
         boolean hadFocus = artworkTarget.hasFocus();
         ArtworkPolicy.Item item = artworkView.currentItem();
-        boolean available = PlayTorrioDetails.isInstalled(this) && PlayTorrioDetails.supports(item);
+        boolean available = ArtworkPolicy.hasDetail(item);
         boolean controlsVisible = artworkView.controlsVisible();
         View details = findViewById(R.id.artworkDetails);
         long frameRevision = artworkView.frameRevision();
@@ -804,7 +795,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         artworkTarget.setVisibility(available ? (controlsVisible ? View.INVISIBLE : View.VISIBLE) : View.GONE);
         artworkTarget.setFocusable(available && !controlsVisible);
         if (controlsVisible) details.setVisibility(View.INVISIBLE);
-        if (available) artworkTarget.setContentDescription("Ouvrir " + item.title + " dans PlayTorrio");
+        if (available) artworkTarget.setContentDescription(item.title);
         else if (hadFocus && homeResumed && !controlsVisible) focusTile(Math.min(lastFocused, COLUMNS - 1));
         if (available) {
             TextView genres = findViewById(R.id.artworkGenres);

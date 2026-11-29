@@ -54,7 +54,7 @@ final class CinemetaClient {
     private List<ArtworkPolicy.Item> readCatalogue(String type) throws IOException {
         List<ArtworkPolicy.Item> items = new ArrayList<>();
         try {
-            // PlayTorrio's New rows use the current-year catalogues. last-videos instead
+            // The New rows use the current-year catalogues. last-videos instead
             // ranks episodes from long-running shows and does not match New - Série.
             byte[] body = request(BASE + "/catalog/" + type + "/year.json?genre=" + Year.now().getValue(), false, 2_000_000);
             JSONArray metas = new JSONObject(new String(body, StandardCharsets.UTF_8)).optJSONArray("metas");

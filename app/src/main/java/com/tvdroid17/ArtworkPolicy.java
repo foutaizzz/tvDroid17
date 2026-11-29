@@ -61,6 +61,15 @@ final class ArtworkPolicy {
                 + background.substring(marker + "/background/medium/".length());
     }
 
+    /**
+     * Whether the item can be shown in a detail view: a film or a series with an IMDb id.
+     * It only describes the artwork itself, not any streaming application.
+     */
+    static boolean hasDetail(ArtworkPolicy.Item item) {
+        return item != null && ("movie".equals(item.type) || "series".equals(item.type))
+                && item.id != null && item.id.matches("tt[0-9]+");
+    }
+
     static boolean canAutoAdvance(boolean held) {
         return !held;
     }

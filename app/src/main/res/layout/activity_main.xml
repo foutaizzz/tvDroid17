@@ -74,13 +74,6 @@
             android:textColor="#D9FFFFFF" android:fontFamily="sans-serif" android:includeFontPadding="false"
             android:lineSpacingExtra="1dp" />
         </com.tvdroid17.SummaryScrollView>
-        <TextView android:id="@+id/artworkHint" android:layout_width="wrap_content"
-            android:layout_height="34dp" android:layout_marginTop="20dp"
-            android:paddingStart="32dp" android:paddingEnd="32dp" android:gravity="center"
-            android:text="Regarder" android:drawableStart="@drawable/ic_play" android:drawablePadding="8dp"
-            android:textColor="#FFFFFFFF" android:textSize="15sp" android:fontFamily="sans-serif-medium"
-            android:maxLines="1" android:includeFontPadding="false"
-            android:background="@drawable/watch_button" android:visibility="invisible" />
         </LinearLayout>
     </FrameLayout>
     <View android:id="@+id/startupCover" android:layout_width="match_parent"

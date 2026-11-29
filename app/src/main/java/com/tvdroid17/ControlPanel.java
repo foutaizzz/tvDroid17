@@ -139,12 +139,9 @@ final class ControlPanel {
             if (currentArtwork != null) {
                 currentArtwork.setControlsVisible(false);
                 // hidden[] is filled in show(); a dismiss that wins the race before show() must not crash.
-                if (hidden[0] != null) hidden[0].setVisibility(PlayTorrioDetails.isInstalled(activity)
-                    && PlayTorrioDetails.supports(currentArtwork.currentItem())
-                    ? View.VISIBLE : View.GONE);
+                if (hidden[0] != null) hidden[0].setVisibility(
+                    ArtworkPolicy.hasDetail(currentArtwork.currentItem()) ? View.VISIBLE : View.GONE);
                 if (hidden[3] != null) hidden[3].setVisibility(View.INVISIBLE);
-                View hint = activity.findViewById(R.id.artworkHint);
-                if (hint != null) hint.setVisibility(View.INVISIBLE);
             }
             if (onClosed != null) onClosed.run();
             // PopupWindow can still own window focus while its dismiss callback runs.
@@ -249,10 +246,7 @@ final class ControlPanel {
             // Keep applications visible behind controls, as on the reference home screen.
             if (i != 1 && hidden[i] != null) hidden[i].setVisibility(View.INVISIBLE);
         }
-        if (artwork != null) {
-            activity.findViewById(R.id.artworkHint).setVisibility(View.INVISIBLE);
-            glass.captureArtwork(artwork);
-        }
+        if (artwork != null) glass.captureArtwork(artwork);
         popup.showAtLocation(root, Gravity.FILL, 0, 0);
         sheet.animate().cancel();
         sheet.setPivotY(0f);
@@ -285,8 +279,6 @@ final class ControlPanel {
         // Metadata updates can restore this target; keep it out of focus behind the popup.
         if (hidden[0] != null) hidden[0].setVisibility(View.INVISIBLE);
         if (hidden[3] != null) hidden[3].setVisibility(View.INVISIBLE);
-        View hint = activity.findViewById(R.id.artworkHint);
-        if (hint != null) hint.setVisibility(View.INVISIBLE);
         if (artwork != null) glass.captureArtwork(artwork);
     }
 

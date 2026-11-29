@@ -26,7 +26,7 @@
 
     <!-- Package visibility (Android 11+): as a HOME app we list the other launchable apps. -->
     <queries>
-        <package android:name="com.playtorrio.tv" />
+        <package android:name="com.vyse.vyse_tv" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />

@@ -26,7 +26,7 @@ final class TrailerClient {
     boolean isConfigured() { return tokens.isConfigured(); }
 
     String findTrailerKey(ArtworkPolicy.Item item) throws IOException {
-        if (!isConfigured() || !PlayTorrioDetails.supports(item)) return null;
+        if (!isConfigured() || !ArtworkPolicy.hasDetail(item)) return null;
         JSONObject found = request(BASE + "/find/" + item.id + "?external_source=imdb_id&language=fr-FR");
         JSONArray matches = found.optJSONArray("movie".equals(item.type) ? "movie_results" : "tv_results");
         if (matches == null || matches.length() == 0) return null;
