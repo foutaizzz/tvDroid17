@@ -1,5 +1,6 @@
 package com.tvdroid17;
 
+import android.animation.ObjectAnimator;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
@@ -17,6 +18,9 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.media.AudioAttributes;
+import android.media.AudioManager;
+import android.media.AudioPlaybackConfiguration;
 import android.media.tv.TvContract;
 import android.media.tv.TvInputInfo;
 import android.media.tv.TvInputManager;
@@ -114,6 +118,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private long detailsFrameRevision = -1;
     private boolean browsingApps;
     private boolean gridScrolledIntoApps;
+    /** The dock slide, kept apart from the grid's own alpha animations. */
+    private ObjectAnimator dockSlide;
     private int pendingArtworkFocus = RecyclerView.NO_POSITION;
     private int pendingVerticalTarget = RecyclerView.NO_POSITION;
     private int pendingVerticalDirection;
@@ -184,6 +190,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             handler.postDelayed(this, MINUTE_MS);
         }
     };
+    /** Shows the equalizer in the status bar while another application plays something. */
+    private final AudioManager.AudioPlaybackCallback audioCallback =
+            new AudioManager.AudioPlaybackCallback() {
+                @Override
+                public void onPlaybackConfigChanged(List<AudioPlaybackConfiguration> configurations) {
+                    handler.post(() -> updateAudioIndicator(configurations));
+                }
+            };
+    private AudioManager audioManager;
+    private View audioIndicator;
+    private boolean audioCallbackRegistered;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -221,20 +238,30 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (artworkView.currentItem() != null) revealStartupContent();
         });
         artworkTarget.setOnFocusChangeListener((v, focused) -> {
-            if (focused) findViewById(R.id.summaryScroll).scrollTo(0, 0);
-            if (focused) artworkView.setBackdropBlurred(false);
-            if (focused) beginTrailerFocus();
-            else clearTrailerFocus();
-            artworkSlideshow.setHeld(focused);
-            artworkView.setArtworkSelected(focused);
-            artworkDetails.setVisibility(focused ? View.VISIBLE : View.INVISIBLE);
-            if (focused) artworkTarget.setAlpha(1f);
-            else {
-                artworkTarget.setAlpha(1f);
-                artworkDetails.setAlpha(1f);
-            }
+            // The grid's own animation is cancelled first: the dock slide below uses it.
             grid.animate().cancel();
             grid.setAlpha(1f);
+            if (focused) findViewById(R.id.summaryScroll).scrollTo(0, 0);
+            if (focused) artworkView.setBackdropBlurred(false);
+            if (focused) {
+                // The backdrop is no longer blurred: the title is back, and the details block
+                // is placed below it again.
+                ArtworkPolicy.Item item = artworkView.currentItem();
+                if (item != null) placeDetailsBlock(item, findViewById(R.id.artworkGenres),
+                        findViewById(R.id.summaryScroll));
+            }
+            if (focused) beginTrailerFocus();
+            else clearTrailerFocus();
+            if (focused) hideDockForArtwork();
+            else showDock();
+            artworkSlideshow.setHeld(focused);
+            artworkView.setArtworkSelected(focused);
+            // The details block is shown when the artwork is selected and the control panel is
+            // closed; the same rule is applied by updateArtworkTarget when the panel moves.
+            artworkDetails.setVisibility(focused && !artworkView.controlsVisible()
+                    ? View.VISIBLE : View.INVISIBLE);
+            artworkTarget.setAlpha(1f);
+            artworkDetails.setAlpha(1f);
         });
         artworkTarget.setOnKeyListener((v, key, event) -> {
             if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
@@ -266,6 +293,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             // Nothing to open: the artwork is only a backdrop for the description.
         });
         btnWifi = findViewById(R.id.btnWifi);
+        audioIndicator = findViewById(R.id.audioIndicator);
 
         grid = findViewById(R.id.grid);
         grid.setLayoutManager(new TvGridLayoutManager(this, COLUMNS));
@@ -380,6 +408,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         browsingApps = false;
         // Start networking while package illustrations are being loaded, without delaying first draw.
         artworkSlideshow.resume(hasInternet());
+        watchAudioPlayback();
         // The system may have trimmed the dock blur while Home was hidden; recapture once visible.
         handler.postDelayed(() -> { if (dockDecoration != null) dockDecoration.refreshIfNeeded(); }, 500);
         handler.postDelayed(() -> { if (dockDecoration != null) dockDecoration.refreshIfNeeded(); }, 2000);
@@ -457,6 +486,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     @Override
     protected void onDestroy() {
+        stopWatchingAudioPlayback();
         super.onDestroy();
         adapter.shutdown();
         clearTrailerFocus();
@@ -573,23 +603,31 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         if (item == trailerLookupItem && trailerLookup != null) return;
 
-        if (trailerLookup != null) trailerLookup.cancel(true);
-        trailerClient.cancel();
+        // The lookup is a background warm-up: it is not cancelled when the carousel moves to
+        // the next title, because the answer is kept for the next visit of that title. The
+        // request used to be interrupted whenever a slide changed during it, and the trailer
+        // never started. The worker is single-threaded: an interruption would also poison the
+        // next request, whose socket would die with the flag still set.
         trailerLookupItem = item;
         trailerLookupDone = false;
         pendingTrailerKey = null;
         int lookupGeneration = ++trailerLookupGeneration;
         trailerLookup = trailerWorker.submit(() -> {
+            // A previous task may have left the thread interrupted: the flag is cleared, or
+            // every socket read of this one would fail.
+            Thread.interrupted();
             String result = null;
             try { result = trailerClient.findTrailerKey(item); }
             catch (Exception error) { android.util.Log.w("Trailer", "Trailer lookup failed", error); }
             final String trailerKey = result;
             handler.post(() -> {
+                // The answer is always kept: the title comes back on the carousel, and its
+                // trailer is then known at once.
+                trailerKeyCache.put(key, trailerKey);
+                completedTrailerLookups.add(key);
                 if (lookupGeneration != trailerLookupGeneration) return;
                 trailerLookup = null;
                 trailerLookupItem = null;
-                trailerKeyCache.put(key, trailerKey);
-                completedTrailerLookups.add(key);
                 if (artworkView.currentItem() != item) return;
                 trailerLookupDone = true;
                 pendingTrailerKey = trailerKey;
@@ -601,6 +639,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private void hideTrailerDetails(int generation) {
         if (generation != trailerGeneration || !trailerPlaying || !artworkTarget.hasFocus()) return;
         trailerUiHidden = true;
+        // The trailer takes the screen: the genres, the summary, the title and the dock all
+        // fade out together, and come back when the trailer ends.
         artworkTarget.animate().cancel();
         artworkTarget.animate().alpha(0f).setDuration(400L).start();
         artworkView.setTopTitleVisible(false, 400L);
@@ -614,11 +654,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         trailerSurfaceActive = false;
         trailerPlaying = false;
         trailerUiHidden = false;
+        // The details block comes back with the title and the dock.
         artworkTarget.animate().cancel();
         artworkTarget.setAlpha(0f);
-        artworkTarget.setVisibility(View.VISIBLE);
-        artworkView.setTopTitleVisible(true, 350L);
         artworkTarget.animate().alpha(1f).setDuration(350L).start();
+        artworkView.setTopTitleVisible(true, 350L);
         animateHomeChrome(true, 350L);
         artworkView.fadeOutTrailer(null);
     }
@@ -772,6 +812,42 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         return ArtworkPolicy.hasDetail(artworkView.currentItem()) && artworkTarget.requestFocus();
     }
 
+    /**
+     * The dock slides out through the bottom of the screen when the slider takes the focus,
+     * exactly like the grid scrolling up to the top row. The grid is parked at its first
+     * pixel, so the movement is a translation rather than a scroll: it goes far enough to
+     * put the whole dock below the edge of the screen.
+     */
+    private void hideDockForArtwork() {
+        if (browsingApps || !homeResumed) return;
+        View first = grid.getLayoutManager() == null ? null
+                : grid.getLayoutManager().findViewByPosition(0);
+        if (first == null) return;
+        Rect bounds = new Rect(0, 0, first.getWidth(), first.getHeight());
+        grid.offsetDescendantRectToMyCoords(first, bounds);
+        // The dock goes below the bottom edge of the screen. The row is measured before the
+        // focused tile grows, so a margin covers the larger card and its shadow.
+        float distance = root.getHeight() - bounds.bottom + Math.round(48 * density);
+        if (distance <= grid.getTranslationY()) return;
+        slideDock(distance);
+    }
+
+    /** The dock comes back as soon as the slider gives the focus back. */
+    private void showDock() {
+        if (grid.getTranslationY() == 0f) return;
+        slideDock(0f);
+    }
+
+    /** Moves the grid down (or back up) with the same movement as the grid navigation. */
+    private void slideDock(float distance) {
+        if (dockSlide != null) dockSlide.cancel();
+        dockSlide = ObjectAnimator.ofFloat(grid, View.TRANSLATION_Y,
+                grid.getTranslationY(), distance);
+        dockSlide.setDuration(320);
+        dockSlide.setInterpolator(new PathInterpolator(.22f, 1f, .36f, 1f));
+        dockSlide.start();
+    }
+
     private void updateArtworkTarget() {
         boolean hadFocus = artworkTarget.hasFocus();
         ArtworkPolicy.Item item = artworkView.currentItem();
@@ -784,14 +860,22 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             detailsFrameRevision = frameRevision;
             details.animate().cancel();
             details.setAlpha(0f);
-            // Same tempo as the artwork and the logo/title: one single slide gesture.
-            if (!controlsVisible) details.animate().alpha(1f)
+            // Same tempo as the artwork and the logo/title: one single slide gesture. The fade
+            // runs even when the control panel is open, so the block is never left transparent.
+            details.animate().alpha(1f)
                     .setDuration(ArtworkBackdropView.SLIDE_TRANSITION_MS).start();
             // Resolve trailer metadata as soon as this film or series is displayed. If selected,
             // the player can then warm up during the five-second dwell instead of starting cold.
             if (available) prepareTrailerLookup(item);
             if (hadFocus) beginTrailerFocus();
+        } else if (details.getAlpha() < 1f) {
+            // The block was left transparent by an interrupted fade: restore it.
+            details.animate().cancel();
+            details.animate().alpha(1f).setDuration(ArtworkBackdropView.SLIDE_TRANSITION_MS).start();
         }
+        // The block follows the focus and the control panel, so the summary comes back as soon
+        // as the artwork is selected again.
+        artworkDetails.setVisibility(hadFocus && !controlsVisible ? View.VISIBLE : View.INVISIBLE);
         artworkTarget.setVisibility(available ? (controlsVisible ? View.INVISIBLE : View.VISIBLE) : View.GONE);
         artworkTarget.setFocusable(available && !controlsVisible);
         if (controlsVisible) details.setVisibility(View.INVISIBLE);
@@ -809,14 +893,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             View summary = findViewById(R.id.summaryScroll);
             summary.setVisibility(item.description.isEmpty() || hideUntilLocalized ? View.GONE : View.VISIBLE);
             if (newDescription) summary.scrollTo(0, 0);
-            artworkView.post(() -> {
-                if (artworkView.currentItem() != item) return;
-                FrameLayout.LayoutParams box = (FrameLayout.LayoutParams) artworkTarget.getLayoutParams();
-                box.topMargin = artworkView.titleBottom() + Math.round(14 * density);
-                artworkTarget.setLayoutParams(box);
-                ((SummaryScrollView) summary).setMaximumHeight((int) (root.getHeight() * .70f)
-                        - box.topMargin - genres.getMeasuredHeight() - Math.round(70 * density));
-            });
+            placeDetailsBlock(item, genres, summary);
             if (pendingArtworkFocus != RecyclerView.NO_POSITION) {
                 int requestedFrom = pendingArtworkFocus;
                 artworkTarget.post(() -> {
@@ -831,6 +908,21 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 });
             }
         }
+    }
+
+    /**
+     * Puts the details block below the title of the artwork. The title is hidden while the
+     * backdrop is blurred, so the block is placed again when the slider takes the focus.
+     */
+    private void placeDetailsBlock(ArtworkPolicy.Item item, View genres, View summary) {
+        artworkView.post(() -> {
+            if (artworkView.currentItem() != item) return;
+            FrameLayout.LayoutParams box = (FrameLayout.LayoutParams) artworkTarget.getLayoutParams();
+            box.topMargin = artworkView.titleBottom() + Math.round(14 * density);
+            artworkTarget.setLayoutParams(box);
+            ((SummaryScrollView) summary).setMaximumHeight((int) (root.getHeight() * .82f)
+                    - box.topMargin - genres.getMeasuredHeight() - Math.round(56 * density));
+        });
     }
 
     @Override
@@ -1003,6 +1095,50 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         return capabilities != null
                 && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                 && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+    }
+
+    /**
+     * The status bar tells whether something is playing in the background: the equalizer
+     * appears next to the clock when another application (a music service, a video call)
+     * is using the speakers. It is information only: it is not focusable.
+     *
+     * The watcher stays registered while the launcher is paused: the control centre is an
+     * overlay drawn over the status bar, so the indicator must still follow the sound.
+     */
+    private void watchAudioPlayback() {
+        if (audioManager == null) audioManager = getSystemService(AudioManager.class);
+        if (audioManager == null) return;
+        if (!audioCallbackRegistered) {
+            audioManager.registerAudioPlaybackCallback(audioCallback, handler);
+            audioCallbackRegistered = true;
+        }
+        updateAudioIndicator(audioManager.getActivePlaybackConfigurations());
+    }
+
+    private void stopWatchingAudioPlayback() {
+        if (!audioCallbackRegistered || audioManager == null) return;
+        audioManager.unregisterAudioPlaybackCallback(audioCallback);
+        audioCallbackRegistered = false;
+    }
+
+    private void updateAudioIndicator(List<AudioPlaybackConfiguration> configurations) {
+        if (audioIndicator == null) return;
+        boolean playing = false;
+        if (configurations != null) {
+            for (AudioPlaybackConfiguration configuration : configurations) {
+                if (configuration == null) continue;
+                AudioAttributes attributes = configuration.getAudioAttributes();
+                int usage = attributes == null ? AudioAttributes.USAGE_UNKNOWN : attributes.getUsage();
+                if (usage == AudioAttributes.USAGE_MEDIA || usage == AudioAttributes.USAGE_GAME
+                        || usage == AudioAttributes.USAGE_UNKNOWN) {
+                    playing = true;
+                    break;
+                }
+            }
+        }
+        // The trailer of the launcher is not background sound.
+        if (trailerPlaying || trailerSurfaceActive) playing = false;
+        audioIndicator.setVisibility(playing ? View.VISIBLE : View.GONE);
     }
 
     private void refreshArtworkConnectivity() {

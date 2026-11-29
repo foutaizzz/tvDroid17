@@ -156,26 +156,7 @@ final class CinemetaClient {
     }
 
     private static String frenchGenre(String genre) {
-        switch (genre) {
-            case "Adventure": return "Aventure";
-            case "Animation": return "Animation";
-            case "Biography": return "Biographie";
-            case "Comedy": return "Comédie";
-            case "Crime": return "Policier";
-            case "Documentary": return "Documentaire";
-            case "Drama": return "Drame";
-            case "Family": return "Famille";
-            case "Fantasy": return "Fantastique";
-            case "History": return "Historique";
-            case "Horror": return "Horreur";
-            case "Music": return "Musique";
-            case "Musical": return "Comédie musicale";
-            case "Mystery": return "Mystère";
-            case "Romance": return "Romance";
-            case "Sci-Fi": case "Science Fiction": return "Science-fiction";
-            case "War": return "Guerre";
-            default: return genre;
-        }
+        return ArtworkPolicy.frenchGenre(genre);
     }
 
     void cancel() {

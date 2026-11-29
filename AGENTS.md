@@ -12,7 +12,8 @@ Read this file and `README.md` before changing tvDroid 17.
 - Artwork focus pauses the slideshow timer; on leaving focus, continue the remaining interval. Do not restart a full interval unless the requested behavior changes.
 - During grid focus, only the artwork image is blurred; hide its logo and title, and keep the blur/fade synchronized with artwork transitions.
 - SET/INPUT use the existing `SourceKeyService` and input panel. Do not replace the firmware-specific mapping without checking the key routing on the reference TV.
-- `Regarder` must only be visible, focusable and actionable when PlayTorrio (`com.playtorrio.tv`) is installed and the selected item has a supported IMDb ID. Keep `<queries><package .../></queries>` aligned with that check.
+- The slider shows the day’s hot titles from TMDB (films and series mixed), falling back to the Cinemeta catalogues when no TMDB token is present. Summaries are shown in French when TMDB has a French translation, otherwise in the original language; the original summary must never stay hidden if the French one never arrives.
+- No streaming application is opened from the artwork: the artwork is a showcase. Do not add a “watch” action without an intent the target app actually declares.
 
 ## User configuration
 

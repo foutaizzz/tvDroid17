@@ -16,6 +16,9 @@
                 android:clipChildren="false" android:clipToPadding="false"
                 android:paddingStart="12dp" android:paddingEnd="8dp"
                 android:background="@drawable/status_capsule">
+                <com.tvdroid17.EqualizerView android:id="@+id/audioIndicator" android:layout_width="16dp"
+                    android:layout_height="16dp" android:layout_marginEnd="8dp"
+                    android:visibility="gone" />
                 <TextClock android:id="@+id/clock" android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:format12Hour="HH:mm" android:format24Hour="HH:mm"
@@ -56,14 +59,14 @@
                 android:scrollbars="none" android:descendantFocusability="afterDescendants" />
         </FrameLayout>
     </LinearLayout>
-    <FrameLayout android:id="@+id/artworkTarget" android:layout_width="380dp"
+    <FrameLayout android:id="@+id/artworkTarget" android:layout_width="360dp"
         android:layout_height="wrap_content" android:layout_marginTop="166dp"
         android:layout_marginStart="40dp" android:layout_marginEnd="40dp"
         android:focusable="true" android:clickable="true" android:visibility="gone">
         <LinearLayout android:id="@+id/artworkDetails" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:orientation="vertical" android:visibility="invisible">
         <TextView android:id="@+id/artworkGenres" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:textSize="12sp" android:textColor="#EDFFFFFF"
+            android:layout_height="wrap_content" android:textSize="13sp" android:textColor="#99FFFFFF"
             android:fontFamily="sans-serif-medium" android:includeFontPadding="false"
             android:maxLines="2" android:ellipsize="end" android:lineSpacingExtra="2dp" />
         <com.tvdroid17.SummaryScrollView android:id="@+id/summaryScroll"
@@ -71,8 +74,8 @@
             android:scrollbars="vertical" android:overScrollMode="never" android:fadeScrollbars="false">
         <TextView android:id="@+id/artworkDescription" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:textSize="13sp"
-            android:textColor="#D9FFFFFF" android:fontFamily="sans-serif" android:includeFontPadding="false"
-            android:lineSpacingExtra="1dp" />
+            android:textColor="#FFFFFFFF" android:fontFamily="sans-serif" android:includeFontPadding="false"
+            android:lineSpacingExtra="2dp" />
         </com.tvdroid17.SummaryScrollView>
         </LinearLayout>
     </FrameLayout>

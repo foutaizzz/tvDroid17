@@ -65,10 +65,19 @@ final class TrailerWebView extends WebView {
                 + "<style>*{box-sizing:border-box}html,body,#player{position:fixed;inset:0;margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000;border:0}"
                 + "iframe{position:absolute;inset:0;width:100%;height:100%;border:0}</style></head><body>"
                 + "<div id=\"player\"></div><script>var tag=document.createElement('script');tag.src='https://www.youtube.com/iframe_api';"
-                + "document.head.appendChild(tag);var player;function onYouTubeIframeAPIReady(){player=new YT.Player('player',{width:'100%',height:'100%',"
-                + "videoId:'" + id + "',playerVars:{autoplay:0,controls:0,disablekb:1,fs:0,playsinline:1,rel:0,cc_load_policy:0,iv_load_policy:3,autohide:1,origin:'"
-                + APP_ORIGIN + "'},"
-                + "events:{onReady:function(e){e.target.cueVideoById('" + id + "');TrailerBridge.ready();},onStateChange:function(e){"
+                + "document.head.appendChild(tag);var player;"
+                // The picture must not start sharp and turn pixellised a few seconds later: the
+                // quality is fixed to what the connection of this television holds, and the
+                // player is not allowed to lower it on its own.
+                + "var QUALITY='medium';function onYouTubeIframeAPIReady(){player=new YT.Player('player',{width:'100%',height:'100%',"
+                + "videoId:'" + id + "',playerVars:{autoplay:0,controls:0,disablekb:1,fs:0,playsinline:1,rel:0,cc_load_policy:0,iv_load_policy:3,autohide:1,"
+                // hl asks YouTube for the French audio track when the video carries one.
+                + "hl:'fr',origin:'" + APP_ORIGIN + "'},"
+                + "events:{onReady:function(e){e.target.cueVideoById('" + id + "',0,true);"
+                + "e.target.setPlaybackQuality(QUALITY);TrailerBridge.ready();},"
+                + "onPlaybackQualityChange:function(e){var q=e.target.getPlaybackQuality();"
+                + "if(q&&q!==QUALITY)e.target.setPlaybackQuality(QUALITY);},"
+                + "onStateChange:function(e){"
                 + "if(e.data===YT.PlayerState.PLAYING)TrailerBridge.state(1);else if(e.data===YT.PlayerState.ENDED)TrailerBridge.state(0);},"
                 + "onError:function(e){TrailerBridge.error('youtube_'+e.data);},onAutoplayBlocked:function(){TrailerBridge.error('autoplay_blocked');}}});}</script></body></html>";
     }

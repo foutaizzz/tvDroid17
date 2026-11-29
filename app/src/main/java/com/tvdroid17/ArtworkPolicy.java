@@ -10,6 +10,9 @@ import java.util.Set;
 final class ArtworkPolicy {
     static final class Item {
         final String type, id, title, background, logo, genres;
+        /** The TMDB identifier, when it is known: it reaches the trailers and the summaries
+         *  directly, without the IMDb lookup that fails on the recent titles. */
+        String tmdbId = "";
         String description;
 
         Item(String type, String id, String title, String background, String logo) {
@@ -25,6 +28,9 @@ final class ArtworkPolicy {
             this.genres = genres == null ? "" : genres;
             this.description = description == null ? "" : description;
         }
+
+        /** The TMDB kind of the item: the API uses "tv" where the launcher says "series". */
+        String tmdbKind() { return "series".equals(type) ? "tv" : "movie"; }
     }
 
     static boolean isImageUrl(String value) {
@@ -72,6 +78,31 @@ final class ArtworkPolicy {
 
     static boolean canAutoAdvance(boolean held) {
         return !held;
+    }
+
+    /** The genres of the catalogues, in French. */
+    static String frenchGenre(String genre) {
+        if (genre == null) return "";
+        switch (genre) {
+            case "Adventure": return "Aventure";
+            case "Animation": return "Animation";
+            case "Biography": return "Biographie";
+            case "Comedy": return "Comédie";
+            case "Crime": return "Policier";
+            case "Documentary": return "Documentaire";
+            case "Drama": return "Drame";
+            case "Family": return "Famille";
+            case "Fantasy": return "Fantastique";
+            case "History": return "Historique";
+            case "Horror": return "Horreur";
+            case "Music": return "Musique";
+            case "Musical": return "Comédie musicale";
+            case "Mystery": return "Mystère";
+            case "Romance": return "Romance";
+            case "Sci-Fi": case "Science Fiction": return "Science-fiction";
+            case "War": return "Guerre";
+            default: return genre;
+        }
     }
 
     static List<Item> mix(List<Item> movies, List<Item> series) {

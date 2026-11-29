@@ -19,10 +19,17 @@ import java.util.concurrent.Future;
 final class ArtworkSlideshow {
     private static final long INTERVAL_MS = 10_000L;
     private static final long CATALOGUE_AGE_MS = 86_400_000L;
+    /**
+     * The French summary must never keep the description hidden: if TMDB does not answer in
+     * time, the English one takes over. The delay is longer than the worst case of the two
+     * TMDB requests, so a French summary that is merely slow is not cut short.
+     */
+    private static final long DESCRIPTION_FALLBACK_MS = 15_000L;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ExecutorService descriptionWorker = Executors.newSingleThreadExecutor();
     private final CinemetaClient client = new CinemetaClient();
+    private final TrendingClient trending;
     private final FrenchDescriptionClient frenchDescriptions;
     private final ArtworkBackdropView view;
     private final CatalogueStore store;
@@ -39,10 +46,14 @@ final class ArtworkSlideshow {
     private Future<?> pendingDescription;
     private final Set<String> descriptionRequests = Collections.synchronizedSet(new HashSet<>());
     private final Runnable next = this::loadNext;
+    private final Runnable descriptionFallback = this::applyDescriptionFallback;
+    private ArtworkPolicy.Item descriptionFallbackItem;
+    private String descriptionFallbackText = "";
 
     ArtworkSlideshow(ArtworkBackdropView view) {
         this.view = view;
         store = new CatalogueStore(view.getContext());
+        trending = new TrendingClient(view.getContext());
         frenchDescriptions = new FrenchDescriptionClient(view.getContext());
         catalogue = store.read();
         if (!catalogue.isEmpty()) catalogueTime = SystemClock.elapsedRealtime() - store.age();
@@ -71,6 +82,7 @@ final class ArtworkSlideshow {
         held = false;
         cancelAndClear();
         cancelDescriptionLoads();
+        trending.cancel();
     }
 
     void close() {
@@ -151,8 +163,11 @@ final class ArtworkSlideshow {
         final int slot = target;
         requestedPosition = slot;
         pending = worker.submit(() -> {
+            // A previous task may have left the thread interrupted: the flag is cleared, or
+            // every socket read of this one would fail.
+            Thread.interrupted();
             try {
-                List<ArtworkPolicy.Item> items = refresh ? client.catalogue() : known;
+                List<ArtworkPolicy.Item> items = refresh ? catalogue() : known;
                 if (Thread.currentThread().isInterrupted()) return;
                 if (items.isEmpty()) throw new IOException("Empty artwork catalogue");
                 if (refresh) main.post(() -> {
@@ -201,6 +216,25 @@ final class ArtworkSlideshow {
         });
     }
 
+    /**
+     * The list of the day: the hot titles of TMDB, films and series together, like the
+     * "Hot Right Now" row of the streaming applications. The Cinemeta catalogues are the
+     * fallback when TMDB cannot be reached or when the television has no token.
+     */
+    private List<ArtworkPolicy.Item> catalogue() throws IOException {
+        if (trending.isConfigured()) {
+            try {
+                List<ArtworkPolicy.Item> items = trending.load();
+                if (!items.isEmpty()) return items;
+            } catch (IOException | RuntimeException unavailable) {
+                if (Thread.currentThread().isInterrupted()) throw unavailable instanceof IOException
+                        ? (IOException) unavailable : new IOException("Trending list unavailable", unavailable);
+                android.util.Log.w("TvHomeArtwork", "Trending list unavailable", unavailable);
+            }
+        }
+        return client.catalogue();
+    }
+
     private void scheduleNext(long delay) {
         main.removeCallbacks(next);
         nextDeadline = 0L;
@@ -217,26 +251,45 @@ final class ArtworkSlideshow {
     private void loadFrenchDescription(ArtworkPolicy.Item item, String fallback) {
         if (!frenchDescriptions.isConfigured()) return;
         String key = item.type + ":" + item.id;
+        // The English summary stands in until the French one answers: it is only replaced when
+        // the French text really arrives, and it is never left hidden.
+        scheduleDescriptionFallback(item, fallback);
         if (!descriptionRequests.add(key)) return;
         int descriptionVersion = descriptionGeneration;
         pendingDescription = descriptionWorker.submit(() -> {
+            // A previous task may have left the thread interrupted: the flag is cleared, or
+            // every socket read of this one would fail.
+            Thread.interrupted();
             try {
                 String description = frenchDescriptions.load(item);
-                main.post(() -> {
-                    ArtworkPolicy.Item current = view.currentItem();
-                    if (descriptionVersion == descriptionGeneration && resumed && online && current == item)
-                        view.updateDescription(item, description.isEmpty() ? fallback : description);
-                });
+                main.post(() -> view.updateDescription(item, description.isEmpty() ? fallback : description));
             } catch (IOException | RuntimeException unavailable) {
                 android.util.Log.d("TvHomeArtwork", "French description unavailable", unavailable);
-                main.post(() -> {
-                    if (descriptionVersion == descriptionGeneration && resumed && online && view.currentItem() == item)
-                        view.updateDescription(item, fallback);
-                });
+                main.post(() -> view.updateDescription(item, fallback));
             } finally {
                 descriptionRequests.remove(key);
             }
         });
+    }
+
+    /**
+     * Keeps the English summary ready in case the French one never arrives: a lost request, a
+     * cancelled task or a connectivity change used to leave the description hidden for the
+     * whole slide.
+     */
+    private void scheduleDescriptionFallback(ArtworkPolicy.Item item, String fallback) {
+        main.removeCallbacks(descriptionFallback);
+        descriptionFallbackItem = item;
+        descriptionFallbackText = fallback == null ? "" : fallback;
+        main.postDelayed(descriptionFallback, DESCRIPTION_FALLBACK_MS);
+    }
+
+    private void applyDescriptionFallback() {
+        ArtworkPolicy.Item item = descriptionFallbackItem;
+        if (item == null) return;
+        // A late French summary still wins: the fallback only replaces a pending one.
+        if (!view.isDescriptionPending(item)) return;
+        view.updateDescription(item, descriptionFallbackText);
     }
 
     private void cancelDescriptionLoads() {
@@ -247,5 +300,7 @@ final class ArtworkSlideshow {
         }
         frenchDescriptions.cancel();
         descriptionRequests.clear();
+        // The French summary is dropped: the English one takes over at once.
+        applyDescriptionFallback();
     }
 }

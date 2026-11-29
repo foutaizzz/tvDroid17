@@ -7,13 +7,14 @@ Launcher pour téléviseurs Android TV, construit à partir de l’expérience v
 ## Ce que fait l’application
 
 - Affiche les applications Android TV dans une grille, avec un dock ordonné et déplaçable. Les listes de favoris et d’applications masquées se règlent dans `app/src/main/res/values/config.xml`.
-- Charge un slider de films et de séries depuis Cinemeta. Le premier visuel, son logo ou son titre de remplacement, le dock et les commandes ne sont révélés ensemble qu’une fois le premier slide prêt.
-- Affiche les informations et l’action **Regarder** seulement si le contenu possède un identifiant IMDb compatible et que le paquet `com.playtorrio.tv` est installé. La visibilité de ce paquet est déclarée explicitement dans le manifeste ; l’action reste inerte sinon.
+- Charge un slider de films et de séries. La liste du jour est celle des titres tendance de TMDB (films et séries mélangés, comme la ligne « Hot Right Now » des applications de streaming) ; sans jeton TMDB, le catalogue Cinemeta prend le relais. Le premier visuel, son logo ou son titre de remplacement, le dock et les commandes ne sont révélés ensemble qu’une fois le premier slide prêt.
+- Affiche le résumé et les catégories du contenu sélectionné, en français lorsque TMDB propose une traduction, sinon dans la langue d’origine. La bande-annonce YouTube démarre après quelques secondes de lecture sur l’affiche et reprend l’écran ; le titre, les catégories, le résumé et le dock s’effacent alors ensemble.
 - Ouvre un centre de contrôle, les entrées TV disponibles et des pages de réglages visuellement intégrées. Les actions système non accessibles à une application ordinaire sont déléguées aux panneaux Android.
 - Reçoit SET/INPUT via un service d’accessibilité, lorsque le firmware et les réglages de la TV le permettent. Le script d’installation active ce service et sélectionne le launcher comme écran d’accueil.
 - Laisse Android et le firmware gérer les touches de volume. La répétition lors d’un appui long a été constatée sur la TV de référence ; tvDroid 17 ne remplace pas ce routage système.
 - Fournit un économiseur d’écran noir avec horloge rouge et météo Open-Meteo. La ville est définie manuellement ; aucune géolocalisation n’est utilisée. Sur la Xiaomi de référence, l’économiseur règle `picture_backlight` à 1 puis restaure la valeur précédente à sa fermeture. Cette intégration fabricant demande `WRITE_SECURE_SETTINGS`, accordée par ADB lors de l’installation.
 - Peut afficher les bandes-annonces YouTube et les résumés français si un jeton de lecture TMDB est fourni. Le jeton est stocké hors du dépôt et copié sur l’appareil au déploiement ; il n’est pas inclus dans l’APK.
+- Signale dans la barre d’état qu’un son joue en arrière plan (Spotify, SoundCloud, un média) : un petit égaliseur animé apparaît à gauche de l’heure. C’est une simple information, ni cliquable ni focalisable ; il disparaît quand la lecture s’arrête.
 
 ## Captures d’écran
 
@@ -82,7 +83,7 @@ Toutes les valeurs du profil de compilation sont regroupées dans `app/src/main/
 
 Après une modification de `config.xml`, reconstruisez et redéployez l’APK. Le profil par défaut du dépôt conserve le dock utilisé pour la V1 de référence ; adaptez les paquets à vos propres applications. La grille détecte automatiquement les apps exposées par `LEANBACK_LAUNCHER` ou `LAUNCHER`.
 
-PlayTorrio est détecté au lancement et au retour du launcher. Pour une autre application de lecture, son paquet et son activité devront être intégrés explicitement dans `PlayTorrioDetails` ; il ne suffit pas de modifier le nom visible de l’application.
+Aucune application de lecture n’est appelée par le launcher : le contenu affiché reste une vitrine. Pour ouvrir un film dans une application de streaming, il faut encore passer par cette application.
 
 ## Revenir au launcher d’origine
 

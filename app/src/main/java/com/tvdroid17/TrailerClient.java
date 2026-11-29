@@ -27,13 +27,10 @@ final class TrailerClient {
 
     String findTrailerKey(ArtworkPolicy.Item item) throws IOException {
         if (!isConfigured() || !ArtworkPolicy.hasDetail(item)) return null;
-        JSONObject found = request(BASE + "/find/" + item.id + "?external_source=imdb_id&language=fr-FR");
-        JSONArray matches = found.optJSONArray("movie".equals(item.type) ? "movie_results" : "tv_results");
-        if (matches == null || matches.length() == 0) return null;
-        int tmdbId = matches.optJSONObject(0) == null ? -1 : matches.optJSONObject(0).optInt("id", -1);
+        int tmdbId = tmdbId(item);
         if (tmdbId <= 0) return null;
 
-        String kind = "movie".equals(item.type) ? "movie" : "tv";
+        String kind = item.tmdbKind();
         JSONObject details = request(BASE + "/" + kind + "/" + tmdbId
                 + "?append_to_response=videos&language=fr-FR");
         JSONObject videoBlock = details.optJSONObject("videos");
@@ -53,13 +50,32 @@ final class TrailerClient {
                     : !originalLanguage.isEmpty() && originalLanguage.equalsIgnoreCase(language) ? 300
                     : "en".equalsIgnoreCase(language) ? 200
                     : language.isEmpty() || "xx".equalsIgnoreCase(language) ? 100 : 0;
-            int score = languageScore * 10 + (video.optBoolean("official") ? 1 : 0);
+            // Among the French trailers, the dubbed one (VF) is preferred to the subtitled
+            // one (VOST): its sound is French too.
+            String name = video.optString("name", "").toUpperCase(java.util.Locale.ROOT);
+            int dubbingScore = name.contains("VF") ? 20 : name.contains("VOST") || name.contains("VOF") ? 0 : 10;
+            int score = languageScore * 10 + dubbingScore + (video.optBoolean("official") ? 1 : 0);
             if (score > selectedScore) {
                 selectedScore = score;
                 selectedKey = key;
             }
         }
         return selectedKey;
+    }
+
+    /**
+     * The TMDB identifier of the item. The trending list knows it; the other catalogues are
+     * matched by their IMDb identifier, which TMDB no longer resolves for the recent titles.
+     */
+    private int tmdbId(ArtworkPolicy.Item item) throws IOException {
+        if (item.tmdbId != null && item.tmdbId.matches("[0-9]{1,9}")) {
+            try { return Integer.parseInt(item.tmdbId); }
+            catch (NumberFormatException ignored) { /* The lookup below is used instead. */ }
+        }
+        JSONObject found = request(BASE + "/find/" + item.id + "?external_source=imdb_id&language=fr-FR");
+        JSONArray matches = found.optJSONArray("movie".equals(item.type) ? "movie_results" : "tv_results");
+        if (matches == null || matches.length() == 0) return -1;
+        return matches.optJSONObject(0) == null ? -1 : matches.optJSONObject(0).optInt("id", -1);
     }
 
     void cancel() {
@@ -69,13 +85,26 @@ final class TrailerClient {
 
     private JSONObject request(String address) throws IOException {
         if (Thread.currentThread().isInterrupted()) throw new IOException("Cancelled");
+        // The television keeps its connections alive: a reused one may have been closed by the
+        // server in the meantime, and the answer then fails on a dead socket. A second try
+        // opens a fresh connection and succeeds.
+        try {
+            return openRequest(address);
+        } catch (IOException failed) {
+            if (Thread.currentThread().isInterrupted()) throw failed;
+            android.util.Log.d("Trailer", "TMDB request retried", failed);
+            return openRequest(address);
+        }
+    }
+
+    private JSONObject openRequest(String address) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
         activeConnection = connection;
         try {
             connection.setRequestMethod("GET");
             connection.setUseCaches(false);
-            connection.setConnectTimeout(2_500);
-            connection.setReadTimeout(3_500);
+            connection.setConnectTimeout(4_000);
+            connection.setReadTimeout(6_000);
             connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("Authorization", "Bearer " + tokens.token());
             connection.setRequestProperty("Cache-Control", "no-store");

@@ -12,8 +12,8 @@ final class CatalogueStore {
     private static final long AGE = 86_400_000L;
     private final SharedPreferences preferences;
     CatalogueStore(Context context) {
-        // v3 invalidates the earlier fourteen-item cache.
-        preferences = context.getSharedPreferences("cinemeta_catalogue_v3", Context.MODE_PRIVATE);
+        // v4 invalidates the Cinemeta catalogues: the list is now the hot titles of TMDB.
+        preferences = context.getSharedPreferences("cinemeta_catalogue_v6", Context.MODE_PRIVATE);
     }
     long age() { return Math.max(0, System.currentTimeMillis() - preferences.getLong("time", 0)); }
     List<ArtworkPolicy.Item> read() {
@@ -27,6 +27,7 @@ final class CatalogueStore {
                 ArtworkPolicy.Item value = new ArtworkPolicy.Item(item.getString("type"), item.getString("id"),
                         item.getString("name"), item.getString("background"), item.optString("logo"),
                         item.optString("genres"), item.optString("description"));
+                value.tmdbId = item.optString("tmdbId", "");
                 if (ArtworkPolicy.hasDetail(value) && ArtworkPolicy.isImageUrl(value.background)) items.add(value);
             }
         } catch (Exception invalid) { items.clear(); }
@@ -38,7 +39,8 @@ final class CatalogueStore {
             for (ArtworkPolicy.Item item : items) saved.put(new JSONObject()
                     .put("type", item.type).put("id", item.id).put("name", item.title)
                     .put("background", item.background).put("logo", item.logo)
-                    .put("genres", item.genres).put("description", item.description));
+                    .put("genres", item.genres).put("description", item.description)
+                    .put("tmdbId", item.tmdbId));
             preferences.edit().putString("items", saved.toString()).putLong("time", System.currentTimeMillis()).apply();
         } catch (Exception invalid) { /* Metadata caching never blocks the live artwork. */ }
     }

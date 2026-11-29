@@ -322,7 +322,16 @@ public class ArtworkBackdropView extends FrameLayout {
     int titleBottom() {
         if (front < 0) return dp(154);
         Layer layer = layers[front];
-        return (layer.logo.getVisibility() == VISIBLE ? layer.logo : layer.title).getBottom();
+        // The branding can be hidden while the backdrop is blurred: the logo is then measured
+        // from its layout, and the title keeps its bounds, so the details block stays below
+        // the title instead of jumping.
+        if (layer.hasLogo) {
+            android.view.ViewGroup.LayoutParams box = layer.logo.getLayoutParams();
+            int height = box.height > 0 ? box.height : layer.logo.getHeight();
+            return dp(36) + Math.max(1, height);
+        }
+        int bottom = layer.title.getBottom();
+        return bottom > 0 ? bottom : dp(146);
     }
 
     void setArtworkChangedListener(Runnable listener) { changed = listener; }
@@ -608,8 +617,10 @@ public class ArtworkBackdropView extends FrameLayout {
         boolean blurring, hasLogo, hasTitle;
 
         void applyBrandingVisibility(boolean hidden) {
-            logo.setVisibility(!hidden && hasLogo ? VISIBLE : GONE);
-            title.setVisibility(!hidden && hasTitle ? VISIBLE : GONE);
+            // INVISIBLE and not GONE: the views keep their bounds, and the details block
+            // stays where it belongs when the branding comes back.
+            logo.setVisibility(!hidden && hasLogo ? VISIBLE : INVISIBLE);
+            title.setVisibility(!hidden && hasTitle ? VISIBLE : INVISIBLE);
         }
 
         /**

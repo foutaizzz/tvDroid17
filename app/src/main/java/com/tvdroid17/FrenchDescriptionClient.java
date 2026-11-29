@@ -40,12 +40,19 @@ final class FrenchDescriptionClient {
     String load(ArtworkPolicy.Item item) throws IOException {
         if (!isConfigured() || item == null || !"movie".equals(item.type) && !"series".equals(item.type)
                 || item.id == null || !item.id.matches("tt[0-9]+")) return "";
-        // Version the cache so earlier empty IMDb-only lookups are retried.
-        String key = "v2_" + item.type + "_" + item.id;
+        // Version the cache so earlier empty IMDb-only lookups are retried, and so the entries
+        // that held an English summary under a French label are not reused.
+        String key = "v4_" + item.type + "_" + item.id;
         String cached = readCache(key);
         if (cached != null) return cached;
 
-        String kind = "movie".equals(item.type) ? "movie" : "tv";
+        String kind = item.tmdbKind();
+        // The trending list knows the TMDB identifier: it is used directly, because TMDB no
+        // longer resolves the IMDb identifier of the recent titles.
+        if (item.tmdbId != null && item.tmdbId.matches("[0-9]{1,9}")) {
+            String french = frenchOverview(kind, Integer.parseInt(item.tmdbId));
+            return saveCache(key, french);
+        }
         JSONObject matches = request(BASE + "/find/" + item.id + ".json?external_source=imdb_id&language=fr-FR");
         JSONArray results = matches.optJSONArray("movie".equals(item.type) ? "movie_results" : "tv_results");
         if (results == null || results.length() == 0) {
@@ -54,16 +61,36 @@ final class FrenchDescriptionClient {
             results = matches.optJSONArray("results");
         }
         if (results == null) return saveCache(key, "");
-        for (int n = 0; n < results.length(); n++) {
+        for (int n = 0; n < Math.min(3, results.length()); n++) {
             JSONObject match = results.optJSONObject(n);
             if (match == null || match.optInt("id", -1) <= 0) continue;
-            String overview = match.optString("overview", "").trim();
-            if (!overview.isEmpty()) return saveCache(key, overview);
-            JSONObject translations = request(BASE + "/" + kind + "/" + match.optInt("id") + "/translations");
-            overview = parseFrenchOverview(translations.toString(), "");
-            if (!overview.isEmpty()) return saveCache(key, overview);
+            // The fr-FR overview is the French text when TMDB has a French translation, and the
+            // original-language text otherwise. Only the translation list tells the two apart,
+            // so only a real French summary is returned: without one the caller keeps the
+            // English summary of the catalogue.
+            try {
+                JSONObject translations = request(BASE + "/" + kind + "/" + match.optInt("id") + "/translations");
+                String french = parseFrenchOverview(translations.toString(), "");
+                if (!french.isEmpty()) return saveCache(key, french);
+            } catch (IOException unavailable) {
+                if (Thread.currentThread().isInterrupted()) throw unavailable;
+                // The translation list is unreachable: the fr-FR overview is the best guess.
+                String overview = match.optString("overview", "").trim();
+                if (!overview.isEmpty()) return saveCache(key, overview);
+            }
         }
         return saveCache(key, "");
+    }
+
+    /** The French summary of a title, by its TMDB identifier. */
+    private String frenchOverview(String kind, int tmdbId) throws IOException {
+        try {
+            JSONObject translations = request(BASE + "/" + kind + "/" + tmdbId + "/translations");
+            return parseFrenchOverview(translations.toString(), "");
+        } catch (IOException unavailable) {
+            if (Thread.currentThread().isInterrupted()) throw unavailable;
+            return "";
+        }
     }
 
     private String readCache(String key) {
@@ -89,13 +116,24 @@ final class FrenchDescriptionClient {
     }
 
     private JSONObject request(String address) throws IOException {
+        // A kept-alive connection may have been closed by the server in the meantime: a
+        // second try opens a fresh one and succeeds.
+        try {
+            return openRequest(address);
+        } catch (IOException failed) {
+            if (Thread.currentThread().isInterrupted()) throw failed;
+            return openRequest(address);
+        }
+    }
+
+    private JSONObject openRequest(String address) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
         activeConnection = connection;
         try {
             connection.setRequestMethod("GET");
             connection.setUseCaches(false);
-            connection.setConnectTimeout(2_500);
-            connection.setReadTimeout(3_500);
+            connection.setConnectTimeout(4_000);
+            connection.setReadTimeout(6_000);
             connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("Authorization", "Bearer " + tokens.token());
             connection.setRequestProperty("Cache-Control", "no-store");
