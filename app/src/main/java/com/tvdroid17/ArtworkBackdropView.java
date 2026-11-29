@@ -147,7 +147,9 @@ public class ArtworkBackdropView extends FrameLayout {
         incoming.fadeBrandingIn(ARTWORK_FADE_MS);
         front = next;
         item = artwork.item;
-        this.descriptionPending = descriptionPending;
+        // The summary may already have arrived while the artwork was being blurred: the slide
+        // is then published with it, and the block does not wait for it.
+        this.descriptionPending = descriptionPending && !artwork.item.summarySettled;
         frameRevision++;
         contentRevision++;
         logoPending = artwork.logoPending;
@@ -205,15 +207,20 @@ public class ArtworkBackdropView extends FrameLayout {
     }
 
     void updateDescription(ArtworkPolicy.Item expected, String description) {
-        if (item != expected || description == null) return;
-        if (!description.trim().isEmpty()) item.description = description;
+        if (expected == null || description == null) return;
+        if (!description.trim().isEmpty()) expected.description = description;
+        // The summary is kept on the item itself: while the user browses the grid, the
+        // artwork is blurred and the slide is only published once the blur is ready. The
+        // French summary often arrives before that, and must not be lost.
+        expected.summarySettled = true;
+        if (item != expected) return;
         descriptionPending = false;
         contentRevision++;
         if (changed != null) changed.run();
     }
 
     boolean isDescriptionPending(ArtworkPolicy.Item expected) {
-        return item == expected && descriptionPending;
+        return item == expected && descriptionPending && !expected.summarySettled;
     }
 
     long frameRevision() { return frameRevision; }

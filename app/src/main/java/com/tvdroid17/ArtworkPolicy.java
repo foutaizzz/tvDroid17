@@ -14,6 +14,9 @@ final class ArtworkPolicy {
          *  directly, without the IMDb lookup that fails on the recent titles. */
         String tmdbId = "";
         String description;
+        /** True when the summary is final (the French one, or the fallback): the block must
+         *  not wait for it any more. */
+        boolean summarySettled;
 
         Item(String type, String id, String title, String background, String logo) {
             this(type, id, title, background, logo, "", "");
