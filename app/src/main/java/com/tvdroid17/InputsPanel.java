@@ -164,7 +164,8 @@ final class InputsPanel {
         TextView status = row.findViewById(R.id.status);
         View dot = row.findViewById(R.id.dot);
         if (state == TvInputManager.INPUT_STATE_CONNECTED) {
-            status.setText(R.string.connected);
+            // The blue dot is enough to say the port is in use.
+            status.setVisibility(View.GONE);
             dot.setVisibility(View.VISIBLE);
         } else if (state == TvInputManager.INPUT_STATE_DISCONNECTED) {
             status.setText(R.string.not_connected);

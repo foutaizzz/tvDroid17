@@ -9,6 +9,7 @@
     android:paddingTop="12dp"
     android:paddingBottom="12dp"
     android:background="@drawable/input_row_bg"
+    android:clipChildren="false"
     android:focusable="true"
     android:clickable="true">
 
@@ -30,7 +31,6 @@
         android:textColor="@drawable/pill_text"
         android:duplicateParentState="true"
         android:singleLine="true"
-        android:ellipsize="end"
         android:textSize="12.2sp"
         android:fontFamily="@font/outfit"
         android:fontVariationSettings="'wght' 500" />
@@ -39,7 +39,7 @@
         android:id="@+id/dot"
         android:layout_width="7dp"
         android:layout_height="7dp"
-        android:layout_marginEnd="8dp"
+        android:layout_marginEnd="12dp"
         android:background="@drawable/status_dot" />
 
     <TextView
