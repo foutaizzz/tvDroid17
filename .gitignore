@@ -11,9 +11,6 @@ local.properties
 *.iml
 captures/
 
-# ===== Test/temp artifacts =====
-temp-androidtest-apk/
-
 # ===== OS =====
 .DS_Store
 Thumbs.db

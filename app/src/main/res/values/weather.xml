@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Open-Meteo returns WMO weather codes; these resources keep the wording out of the engine. -->
+    <string name="weather_condition_sunny">Ensoleillé</string>
+    <string name="weather_condition_clear">Ciel dégagé</string>
+    <string name="weather_condition_mostly_clear">Peu nuageux</string>
+    <string name="weather_condition_partly_cloudy">Éclaircies</string>
+    <string name="weather_condition_cloudy">Nuageux</string>
+    <string name="weather_condition_fog">Brouillard</string>
+    <string name="weather_condition_drizzle">Bruine</string>
+    <string name="weather_condition_freezing_rain">Pluie verglaçante</string>
+    <string name="weather_condition_rain">Pluvieux</string>
+    <string name="weather_condition_snow">Neige</string>
+    <string name="weather_condition_showers">Averses</string>
+    <string name="weather_condition_snow_showers">Averses de neige</string>
+    <string name="weather_condition_thunderstorm">Orageux</string>
+    <string name="weather_condition_variable">Temps variable</string>
+    <string name="weather_refreshing">Actualisation…</string>
+    <string name="weather_unavailable">Météo indisponible</string>
+</resources>

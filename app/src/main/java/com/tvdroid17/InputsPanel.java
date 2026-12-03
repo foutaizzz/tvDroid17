@@ -3,6 +3,7 @@ package com.tvdroid17;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.ServiceInfo;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
@@ -105,8 +106,10 @@ final class InputsPanel {
             }
             boolean hdmiStateBogus = hdmiPorts > 1 && hdmiConnected == hdmiPorts;
             for (TvInputInfo info : inputs) {
+                ServiceInfo service = info.getServiceInfo();
                 if (info.getType() == TvInputInfo.TYPE_TUNER
-                        && (info.getServiceInfo().applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0
+                        && service != null && service.applicationInfo != null
+                        && (service.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0
                         && (tunerId == null || info.getId().compareTo(tunerId) < 0)) {
                     tunerId = info.getId();
                 }

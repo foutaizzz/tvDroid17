@@ -8,10 +8,12 @@ import java.io.InputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import android.net.Uri;
+import java.time.ZoneId;
 
 /** Configured city, HTTPS and bounded responses. Only the small last successful JSON is cached. */
 final class WeatherClient implements AutoCloseable {
     private final String requestUrl;
+    private final ZoneId timezone;
     private final SharedPreferences cache;
     private volatile boolean closed;
     private volatile HttpURLConnection active;
@@ -19,6 +21,7 @@ final class WeatherClient implements AutoCloseable {
         String latitude=context.getString(R.string.weather_latitude);
         String longitude=context.getString(R.string.weather_longitude);
         String timezone=context.getString(R.string.weather_timezone);
+        this.timezone=ZoneId.of(timezone);
         requestUrl="https://api.open-meteo.com/v1/forecast?latitude="+Uri.encode(latitude)
                 +"&longitude="+Uri.encode(longitude)
                 +"&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min"
@@ -26,7 +29,7 @@ final class WeatherClient implements AutoCloseable {
         cache=context.getSharedPreferences("weather_"+latitude+"_"+longitude,Context.MODE_PRIVATE);
     }
     WeatherData cached(){
-        try{WeatherData data=WeatherData.parse(cache.getString("json",""),cache.getLong("at",0));return data.usable(System.currentTimeMillis())?data:null;}
+        try{WeatherData data=WeatherData.parse(cache.getString("json",""),cache.getLong("at",0),timezone);return data.usable(System.currentTimeMillis())?data:null;}
         catch(Exception invalid){return null;}
     }
     WeatherData fetch()throws Exception{
@@ -47,7 +50,7 @@ final class WeatherClient implements AutoCloseable {
                 }
             }
             String json=new String(output.toByteArray(),StandardCharsets.UTF_8);
-            long now=System.currentTimeMillis();WeatherData result=WeatherData.parse(json,now);
+            long now=System.currentTimeMillis();WeatherData result=WeatherData.parse(json,now,timezone);
             if(!result.usable(now))throw new java.io.IOException("Outdated forecast");
             if(closed)throw new java.io.IOException("Cancelled");
             cache.edit().putString("json",json).putLong("at",now).apply();return result;

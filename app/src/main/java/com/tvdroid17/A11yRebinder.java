@@ -1,11 +1,13 @@
 package com.tvdroid17;
 
+import android.Manifest;
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
@@ -37,10 +39,16 @@ public class A11yRebinder extends BroadcastReceiver {
 
     private static void ensureBound(Context context, int attempt) {
         if (isBound(context)) return;
+        if (context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS)
+                != PackageManager.PERMISSION_GRANTED) return;
         String id = new ComponentName(context, SourceKeyService.class).flattenToString();
         ContentResolver cr = context.getContentResolver();
-        Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, id);
-        Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1);
+        try {
+            Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, id);
+            Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1);
+        } catch (SecurityException unavailable) {
+            return;
+        }
         if (attempt + 1 < MAX_TRIES) {
             new Handler(Looper.getMainLooper()).postDelayed(
                     () -> ensureBound(context, attempt + 1), RETRY_DELAY_MS);

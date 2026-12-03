@@ -13,4 +13,32 @@
     <string name="not_available">Non disponible sur cette TV</string>
     <string name="cant_open">"Impossible d'ouvrir %1$s"</string>
     <string name="dream_name">Horloge</string>
+    <string name="control_center">Centre de controle</string>
+    <string name="power">Alimentation</string>
+    <string name="audio">Audio</string>
+    <string name="timer">Minuteur</string>
+    <string name="bluetooth_accessories">Manettes et accessoires Bluetooth</string>
+    <string name="captions">Sous-titres</string>
+    <string name="sources_hdmi_av">Sources HDMI et AV</string>
+    <string name="apps_long_info">Applications (appui long : infos de l’app sélectionnée)</string>
+    <string name="move_app_instructions">Déplacer : flèches pour déplacer, OK pour valider, Retour pour annuler</string>
+    <string name="movie">Film</string>
+    <string name="series">Série</string>
+    <string name="connected">Connecté</string>
+    <string name="close">Fermer</string>
+    <string name="power_unavailable">L\'arrêt complet est protégé par Android. Le menu d\'alimentation système n\'est pas disponible actuellement. Utilisez le bouton d\'alimentation de la télécommande.</string>
+    <string-array name="settings_menu_titles">
+        <item>Image et affichage</item><item>Son</item><item>Économiseur d’écran</item><item>Applications</item>
+        <item>Réseau</item><item>Télécommandes et accessoires</item><item>Sous-titres</item><item>Système</item>
+    </string-array>
+    <string-array name="settings_menu_details">
+        <item>Ajustez l’image et les préférences d’affichage de votre téléviseur.</item>
+        <item>Choisissez vos sorties audio et les réglages du son.</item>
+        <item>Personnalisez l’écran de veille du téléviseur.</item>
+        <item>Gérez les applications installées et leurs autorisations.</item>
+        <item>Retrouvez votre connexion Wi-Fi et les réseaux disponibles.</item>
+        <item>Associez une télécommande, une manette ou un appareil Bluetooth.</item>
+        <item>Personnalisez les sous-titres et leur présentation sur le téléviseur.</item>
+        <item>Accédez à l’ensemble des réglages Android du téléviseur.</item>
+    </string-array>
 </resources>

@@ -1,6 +1,6 @@
 # tvDroid 17
 
-Launcher pour téléviseurs Android TV, construit à partir de l’expérience validée sur une Xiaomi Mi TV sous Android TV 10. Cette V1 reprend l’interface et les fonctions conservées dans le projet : dock et grille, diaporama de films/séries, panneaux de contrôle et de sources, service des touches SET/INPUT, réglages personnalisés et économiseur d’écran avec baisse réelle du rétroéclairage sur le firmware Xiaomi testé.
+Launcher pour téléviseurs Android TV, construit à partir de l’expérience validée sur une Xiaomi Mi TV sous Android TV 10. La version 1.1 conserve l’interface et les fonctions de la V1 : dock et grille, diaporama de films/séries, panneaux de contrôle et de sources, service des touches SET/INPUT, réglages personnalisés et économiseur d’écran avec baisse réelle du rétroéclairage sur le firmware Xiaomi testé.
 
 > **Compatibilité :** le projet vise Android 8 (API 26) et supérieur, mais les panneaux système, le rétroéclairage et les touches de télécommande dépendent du fabricant. SET/INPUT et `picture_backlight` ont été intégrés pour le firmware Xiaomi testé ; leur prise en charge n’est pas garantie sur toutes les TV.
 
@@ -11,7 +11,7 @@ Launcher pour téléviseurs Android TV, construit à partir de l’expérience v
 - Affiche le résumé et les catégories du contenu sélectionné, en français lorsque TMDB propose une traduction, sinon dans la langue d’origine. La bande-annonce YouTube démarre après quelques secondes de lecture sur l’affiche et reprend l’écran ; le titre, les catégories, le résumé et le dock s’effacent alors ensemble.
 - Ouvre un centre de contrôle, les entrées TV disponibles et des pages de réglages visuellement intégrées. Les actions système non accessibles à une application ordinaire sont déléguées aux panneaux Android.
 - Reçoit SET/INPUT via un service d’accessibilité, lorsque le firmware et les réglages de la TV le permettent. Le script d’installation active ce service et sélectionne le launcher comme écran d’accueil.
-- Laisse Android et le firmware gérer les touches de volume. La répétition lors d’un appui long a été constatée sur la TV de référence ; tvDroid 17 ne remplace pas ce routage système.
+- Filtre aussi les touches de volume afin de reproduire la répétition attendue pendant un appui long sur la télécommande Xiaomi de référence. Ce routage dépend du service d’accessibilité et du firmware.
 - Fournit un économiseur d’écran noir avec horloge rouge et météo Open-Meteo. La ville est définie manuellement ; aucune géolocalisation n’est utilisée. Sur la Xiaomi de référence, l’économiseur règle `picture_backlight` à 1 puis restaure la valeur précédente à sa fermeture. Cette intégration fabricant demande `WRITE_SECURE_SETTINGS`, accordée par ADB lors de l’installation.
 - Peut afficher les bandes-annonces YouTube et les résumés français si un jeton de lecture TMDB est fourni. Le jeton est stocké hors du dépôt et copié sur l’appareil au déploiement ; il n’est pas inclus dans l’APK.
 - Signale dans la barre d’état qu’un son joue en arrière plan (Spotify, SoundCloud, un média) : un petit égaliseur animé apparaît à gauche de l’heure. C’est une simple information, ni cliquable ni focalisable ; il disparaît quand la lecture s’arrête.
@@ -36,7 +36,7 @@ Les APK publiés seront attachés aux versions GitHub dans **Releases**. Sur la 
 
 ```sh
 adb connect ADRESSE_IP_DE_LA_TV:5555
-adb install -r tvDroid17-v1.0.0.apk
+adb install -r tvDroid17-v1.1.apk
 adb shell cmd package set-home-activity --user 0 com.tvdroid17/.MainActivity
 ```
 
@@ -60,16 +60,44 @@ TV_HOST=ADRESSE_IP_DE_LA_TV ./build-and-install.sh
 Sous Windows PowerShell :
 
 ```powershell
-python -m venv tools\env
-tools\env\Scripts\pip.exe install -r tools\requirements.txt
+python -m venv tools\venv
+tools\venv\Scripts\pip.exe install -r tools\requirements.txt
 .\build-and-install.ps1 -TvHost ADRESSE_IP_DE_LA_TV
 ```
 
-Au premier déploiement, acceptez l’autorisation de débogage sur l’écran de la TV et cochez « Toujours autoriser ». Le script compile l’APK, l’installe, accorde les droits nécessaires, active SET/INPUT et choisit tvDroid 17 comme accueil. Il désactive également le launcher Google indiqué par `STOCK_LAUNCHER` (par défaut `com.google.android.tvlauncher`) ; cette étape est propre à la configuration Xiaomi de référence et réversible. N’utilisez pas ce script sans vérifier le nom du launcher d’origine sur un autre modèle.
+Au premier déploiement, acceptez l’autorisation de débogage sur l’écran de la TV et cochez « Toujours autoriser ». Le script compile l’APK, l’installe, accorde les droits nécessaires, vérifie SET/INPUT et choisit tvDroid 17 comme accueil. Il interrompt la séquence avant tout changement de Home si l’installation ou le service d’accessibilité échoue.
+
+Le launcher d’origine reste activé par défaut. Pour le désactiver explicitement après avoir vérifié son nom de paquet :
+
+```sh
+DISABLE_STOCK_LAUNCHER=1 STOCK_LAUNCHER=com.google.android.tvlauncher TV_HOST=ADRESSE_IP_DE_LA_TV ./build-and-install.sh
+```
+
+Sous PowerShell, ajoutez `-DisableStockLauncher` à `build-and-install.ps1`. Cette étape propre à la configuration Xiaomi de référence est facultative et réversible.
 
 La clé ADB propre à votre ordinateur est conservée dans `~/.config/tvdroid17/adbkey/`, hors du dépôt. Le répertoire peut être déplacé avec la variable `TV_ADB_KEY_DIR`.
 
 Le jeton TMDB est facultatif. Placez-le sur votre ordinateur dans `~/.config/tvdroid17/tmdb-token` (une ligne), ou définissez `TMDB_TOKEN_FILE`. Sans jeton, le launcher fonctionne mais les fonctions TMDB associées restent indisponibles.
+
+## Vérifier et signer une release
+
+Les tests JVM et les builds ne nécessitent aucune TV :
+
+```sh
+./gradlew testDebugUnitTest assembleDebug assembleRelease
+```
+
+La même vérification tourne sur Ubuntu et Windows dans GitHub Actions. L’ancienne suite d’instrumentation qui pilotait la TV a été supprimée ; la validation visuelle suit [`docs/VALIDATION.md`](docs/VALIDATION.md).
+
+Pour produire localement l’APK signé, conservez le keystore hors du dépôt (par défaut `~/.config/tvdroid17/release.keystore`, alias `tvdroid17`) et renseignez les mots de passe uniquement pour la session :
+
+```sh
+export TVDROID17_STOREPASS='MOT_DE_PASSE'
+export TVDROID17_KEYPASS='MOT_DE_PASSE_CLE' # facultatif si identique au précédent
+./sign-release.sh
+```
+
+Sous PowerShell, utilisez `$env:TVDROID17_STOREPASS`, éventuellement `$env:TVDROID17_KEYPASS`, puis `.\sign-release.ps1`. Les chemins et l’alias peuvent être remplacés avec `TVDROID17_KEYSTORE` et `TVDROID17_KEY_ALIAS`. Le script vérifie la signature et produit `app/build/outputs/apk/release/tvDroid17-v1.1.apk` ; il ne publie rien et ne contacte pas la TV.
 
 ## Personnaliser pour sa TV
 

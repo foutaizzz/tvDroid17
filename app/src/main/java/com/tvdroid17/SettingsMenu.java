@@ -16,13 +16,8 @@ import android.widget.TextView;
 
 /** A launcher-owned settings entrance. Protected device settings remain native Android panels. */
 final class SettingsMenu {
-    private static final String[] TITLES = {"Image et affichage", "Son", "Économiseur d’écran",
-            "Applications", "Réseau", "Télécommandes et accessoires", "Sous-titres", "Système"};
-    private static final String[] DETAILS = {"Ajustez l’image et les préférences d’affichage de votre téléviseur.",
-            "Choisissez vos sorties audio et les réglages du son.", "Personnalisez l’écran de veille du téléviseur.",
-            "Gérez les applications installées et leurs autorisations.", "Retrouvez votre connexion Wi-Fi et les réseaux disponibles.",
-            "Associez une télécommande, une manette ou un appareil Bluetooth.", "Personnalisez les sous-titres et leur présentation sur le téléviseur.",
-            "Accédez à l’ensemble des réglages Android du téléviseur."};
+    private final String[] titles;
+    private final String[] details;
     private static final int[] ICONS = {R.drawable.ic_settings, R.drawable.ic_sound, R.drawable.ic_timer,
             R.drawable.ic_apps, R.drawable.ic_wifi, R.drawable.ic_gamepad, R.drawable.ic_accessibility, R.drawable.ic_controls};
     private final Activity activity;
@@ -31,7 +26,7 @@ final class SettingsMenu {
     private final PopupWindow popup;
     private final FrameLayout content;
     private final View background;
-    private final View[] rows = new View[TITLES.length];
+    private final View[] rows = new View[ICONS.length];
     private final TextView description;
     private final ImageView illustration;
     private ArtworkBackdropView artwork;
@@ -39,6 +34,8 @@ final class SettingsMenu {
     SettingsMenu(Activity activity, View anchor, Runnable[] actions) {
         this.activity = activity;
         this.anchor = anchor;
+        titles = activity.getResources().getStringArray(R.array.settings_menu_titles);
+        details = activity.getResources().getStringArray(R.array.settings_menu_details);
         density = activity.getResources().getDisplayMetrics().density;
         FrameLayout overlay = new FrameLayout(activity);
         background = new SettingsBackdropView(activity);
@@ -51,7 +48,7 @@ final class SettingsMenu {
             float scale = Math.min((r - l) / (960 * density), (b - t) / (540 * density));
             content.setScaleX(scale); content.setScaleY(scale);
         });
-        TextView title = text("Réglages", 28);
+        TextView title = text(activity.getString(R.string.settings), 28);
         title.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         title.setTextColor(0xFFE5E5EA);
         title.setGravity(Gravity.CENTER);
@@ -68,7 +65,7 @@ final class SettingsMenu {
         illustration.setColorFilter(0xFFB8B8BE);
         FrameLayout.LayoutParams symbol = new FrameLayout.LayoutParams(dp(82), dp(82), Gravity.CENTER);
         card.addView(illustration, symbol);
-        description = text(DETAILS[0], 13);
+        description = text(details[0], 13);
         description.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         description.setMaxLines(4);
         description.setLineSpacing(dp(3), 1f);
@@ -90,10 +87,10 @@ final class SettingsMenu {
             final int index = n;
             FrameLayout row = new FrameLayout(activity);
             row.setFocusable(true); row.setFocusableInTouchMode(true); row.setClickable(true);
-            row.setContentDescription(TITLES[n]);
+            row.setContentDescription(titles[n]);
             row.setBackground(surface(0x263A3A3C, 17));
             row.setClipChildren(false);
-            TextView label = text(TITLES[n], 18);
+            TextView label = text(titles[n], 18);
             label.setGravity(Gravity.CENTER_VERTICAL);
             FrameLayout.LayoutParams labelBox = new FrameLayout.LayoutParams(-1, -1);
             labelBox.setMargins(dp(16), 0, dp(32), 0);
@@ -110,7 +107,7 @@ final class SettingsMenu {
                         .setDuration(160).setInterpolator(new PathInterpolator(.22f, 1f, .36f, 1f)).start();
                 if (focused) {
                     illustration.setImageResource(ICONS[index]);
-                    description.setText(DETAILS[index]);
+                    description.setText(details[index]);
                 }
             });
             row.setOnKeyListener((v, key, event) -> {

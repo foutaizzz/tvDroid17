@@ -60,7 +60,8 @@ final class WeatherClockView extends View {
     /** The dial and weather labels are cached at the screen resolution, and redrawn only when
      *  the weather changes or the view is resized. */
     private void renderDial(float scale){
-        String weatherKey=(weather==null?"-":weather.code+"|"+weather.temperature+"|"+weather.condition()+"|"+weather.high+"|"+weather.low+"|"+weather.day)+"|"+loading;
+        String condition=weather==null?"":weather.condition(getResources());
+        String weatherKey=(weather==null?"-":weather.code+"|"+weather.temperature+"|"+condition+"|"+weather.high+"|"+weather.low+"|"+weather.day)+"|"+loading;
         if(dialCache==null||dialCache.getWidth()!=getWidth()||dialCache.getHeight()!=getHeight()){
             dialCache=Bitmap.createBitmap(getWidth(),getHeight(),Bitmap.Config.ARGB_8888);
             dialCanvas=new Canvas(dialCache);
@@ -78,9 +79,9 @@ final class WeatherClockView extends View {
         text(dialCanvas,weather==null?"—°":Math.round(weather.temperature)+"°",521.5f,272,174,medium,RED);
         if(weather!=null){
             icon(dialCanvas,526.5f,319,weather);
-            text(dialCanvas,weather.condition(),521.5f,391,32,medium,RED);
+            text(dialCanvas,condition,521.5f,391,32,medium,RED);
             text(dialCanvas,"↑ "+Math.round(weather.high)+"°  ↓ "+Math.round(weather.low)+"°",522.5f,434,33,bold,RED);
-        }else text(dialCanvas,loading?"Actualisation…":"Météo indisponible",521.5f,391,32,medium,RED);
+        }else text(dialCanvas,getResources().getString(loading?R.string.weather_refreshing:R.string.weather_unavailable),521.5f,391,32,medium,RED);
         dialCanvas.restore();
     }
     private void dial(float x,float y,float radius){

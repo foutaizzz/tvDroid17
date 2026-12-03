@@ -82,19 +82,19 @@ final class ControlPanel {
 
         // Invisible focus proxy: keep the real status capsule visible and fixed in place.
         View controlFocus = new View(activity);
-        prepare(controlFocus, CONTROL, "Centre de controle", null, 0);
+        prepare(controlFocus, CONTROL, activity.getString(R.string.control_center), null, 0);
         controlFocus.setBackgroundColor(Color.TRANSPARENT);
         controlFocus.setAlpha(0f);
         sheet.addView(controlFocus, new FrameLayout.LayoutParams(dp(28), dp(28)));
-        tile(POWER, "Alimentation", null, R.drawable.ic_power, actions[POWER], 21.5f, 41.4f, 104.6f, 105.3f, true);
-        tile(SETTINGS, "Réglages", null, R.drawable.ic_settings, actions[SETTINGS], 133.8f, 97.8f, 104.6f, 48.9f, false);
-        tile(WIFI, "Wi-Fi", wifiName, R.drawable.ic_wifi, actions[WIFI], 133.8f, 41.4f, 104.6f, 48.9f, false);
-        tile(AUDIO, "Audio", null, R.drawable.ic_sound, actions[AUDIO], 21.5f, 154.2f, 104.6f, 48.9f, false);
-        tile(TIMER, "Minuteur", null, R.drawable.ic_timer, actions[TIMER], 133.8f, 154.2f, 104.6f, 48.9f, false);
-        circle(DEVICES, "Manettes et accessoires Bluetooth", R.drawable.ic_gamepad, actions[DEVICES], 22.5f);
-        circle(CAPTIONS, "Sous-titres", R.drawable.ic_accessibility, actions[CAPTIONS], 78.2f);
-        circle(SOURCES, "Sources HDMI et AV", R.drawable.ic_input, actions[SOURCES], 133.8f);
-        circle(APPS, "Applications (appui long : infos de l’app sélectionnée)", R.drawable.ic_apps, actions[APPS], 189.5f);
+        tile(POWER, activity.getString(R.string.power), null, R.drawable.ic_power, actions[POWER], 21.5f, 41.4f, 104.6f, 105.3f, true);
+        tile(SETTINGS, activity.getString(R.string.settings), null, R.drawable.ic_settings, actions[SETTINGS], 133.8f, 97.8f, 104.6f, 48.9f, false);
+        tile(WIFI, activity.getString(R.string.wifi), wifiName, R.drawable.ic_wifi, actions[WIFI], 133.8f, 41.4f, 104.6f, 48.9f, false);
+        tile(AUDIO, activity.getString(R.string.audio), null, R.drawable.ic_sound, actions[AUDIO], 21.5f, 154.2f, 104.6f, 48.9f, false);
+        tile(TIMER, activity.getString(R.string.timer), null, R.drawable.ic_timer, actions[TIMER], 133.8f, 154.2f, 104.6f, 48.9f, false);
+        circle(DEVICES, activity.getString(R.string.bluetooth_accessories), R.drawable.ic_gamepad, actions[DEVICES], 22.5f);
+        circle(CAPTIONS, activity.getString(R.string.captions), R.drawable.ic_accessibility, actions[CAPTIONS], 78.2f);
+        circle(SOURCES, activity.getString(R.string.sources_hdmi_av), R.drawable.ic_input, actions[SOURCES], 133.8f);
+        circle(APPS, activity.getString(R.string.apps_long_info), R.drawable.ic_apps, actions[APPS], 189.5f);
 
         for (int i = 0; i < buttons.length; i++) {
             final int index = i;

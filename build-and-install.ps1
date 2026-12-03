@@ -2,10 +2,11 @@
 # default home screen. Uses Android Studio's bundled JDK and the default SDK location unless
 # JAVA_HOME / ANDROID_HOME are set.
 #
-# Usage: launcher\build-and-install.ps1 -TvHost TV_IP [-StockLauncher com.google.android.tvlauncher]
+# Usage: .\build-and-install.ps1 -TvHost TV_IP [-StockLauncher com.google.android.tvlauncher] [-DisableStockLauncher]
 param(
     [string]$TvHost = $env:TV_HOST,
-    [string]$StockLauncher = 'com.google.android.tvlauncher'
+    [string]$StockLauncher = 'com.google.android.tvlauncher',
+    [switch]$DisableStockLauncher
 )
 $ErrorActionPreference = 'Stop'
 # Pipe plain UTF-8 to native commands; the default here prepends a BOM that corrupts the first command.
@@ -21,9 +22,8 @@ if (-not $env:JAVA_HOME -or -not (Test-Path "$env:JAVA_HOME\bin\java.exe")) {
     $env:JAVA_HOME = $jbr
 }
 $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { "$env:LOCALAPPDATA\Android\Sdk" }
-if (-not (Test-Path local.properties)) {
-    "sdk.dir=$($sdk -replace '\\', '\\')" | Out-File -Encoding ascii local.properties
-}
+# Always refresh the machine-specific path: the project may have been copied from Linux or another PC.
+"sdk.dir=$($sdk -replace '\\', '/')" | Out-File -Encoding ascii local.properties
 
 .\gradlew.bat assembleDebug -q --console=plain
 if ($LASTEXITCODE -ne 0) { throw 'Gradle build failed' }
@@ -33,14 +33,29 @@ $adb = Join-Path $sdk 'platform-tools\adb.exe'
 if (-not (Test-Path $adb)) { throw "Android SDK adb not found at $adb" }
 & $adb connect "$TvHost`:5555"
 if ($LASTEXITCODE -ne 0) { throw 'Could not connect to the TV over ADB' }
-& $adb install -r $apk
-if ($LASTEXITCODE -ne 0) { throw 'APK installation failed; home selection was left unchanged' }
-& $adb shell cmd package set-home-activity --user 0 com.tvdroid17/.MainActivity
-if ($LASTEXITCODE -ne 0) { throw 'Could not select the personalized launcher as Home' }
-# Xiaomi's Android TV firmware clears third-party accessibility services after a
-# package reinstall unless the service is explicitly enabled again. This service
-# is what receives the global SET/INPUT keys. Re-assert it and VERIFY it is bound
-# (dumpsys) before continuing, retrying a few times.
+
+function Assert-NoAdbError([object[]]$Output, [string]$Message) {
+    $text = $Output | Out-String
+    if ($LASTEXITCODE -ne 0 -or $text -match 'Exception|Error|Failure|permission denied|not a changeable|not found') {
+        throw "$Message`n$text"
+    }
+}
+
+# Do not change Home or the stock launcher until installation is confirmed.
+$installOutput = & $adb install -r $apk 2>&1
+$installOutput | Write-Host
+if ($LASTEXITCODE -ne 0 -or -not ($installOutput | Select-String -SimpleMatch 'Success')) {
+    throw 'APK installation failed; Home and the stock launcher were left unchanged'
+}
+
+$secureOutput = & $adb shell pm grant com.tvdroid17 android.permission.WRITE_SECURE_SETTINGS 2>&1
+Assert-NoAdbError $secureOutput 'WRITE_SECURE_SETTINGS could not be granted; Home was left unchanged'
+# Some permissions do not exist on every supported Android version.
+& $adb shell pm grant com.tvdroid17 android.permission.ACCESS_FINE_LOCATION 2>$null
+& $adb shell pm grant com.tvdroid17 android.permission.ACCESS_COARSE_LOCATION 2>$null
+& $adb shell pm grant com.tvdroid17 android.permission.NEARBY_WIFI_DEVICES 2>$null
+
+# Rebind and verify SET/INPUT before changing Home.
 $a11y = 0
 for ($i = 0; $i -lt 5 -and $a11y -eq 0; $i++) {
     & $adb shell settings put secure enabled_accessibility_services com.tvdroid17/com.tvdroid17.SourceKeyService
@@ -49,13 +64,16 @@ for ($i = 0; $i -lt 5 -and $a11y -eq 0; $i++) {
     $a11y = (& $adb shell dumpsys accessibility | Select-String -Pattern 'SourceKeyService').Count
 }
 Write-Host "a11y-bound=$a11y"
-if ($a11y -eq 0) { throw 'Could not bind the accessibility service (SET/INPUT keys will not work)' }
-& $adb shell pm grant com.tvdroid17 android.permission.WRITE_SECURE_SETTINGS
-& $adb shell pm grant com.tvdroid17 android.permission.ACCESS_FINE_LOCATION
-& $adb shell pm grant com.tvdroid17 android.permission.ACCESS_COARSE_LOCATION
-& $adb shell pm grant com.tvdroid17 android.permission.NEARBY_WIFI_DEVICES
-& $adb shell pm disable-user --user 0 $StockLauncher
-if ($LASTEXITCODE -ne 0) { throw 'Could not disable the stock launcher' }
+if ($a11y -eq 0) { throw 'Accessibility binding failed; Home and the stock launcher were left unchanged' }
+
+$homeOutput = & $adb shell cmd package set-home-activity --user 0 com.tvdroid17/.MainActivity 2>&1
+Assert-NoAdbError $homeOutput 'Could not select tvDroid 17 as Home; the stock launcher was left unchanged'
+if ($DisableStockLauncher) {
+    $disableOutput = & $adb shell pm disable-user --user 0 $StockLauncher 2>&1
+    Assert-NoAdbError $disableOutput 'tvDroid 17 is installed, but the stock launcher could not be disabled'
+} else {
+    Write-Host 'Stock launcher left enabled (use -DisableStockLauncher to disable it explicitly).'
+}
 & $adb shell am start -n com.tvdroid17/.MainActivity
 
 # The TMDB read token is not compiled into the APK: it is copied onto the television, where the
@@ -70,8 +88,8 @@ $token = ''
 if (Test-Path $tokenFile) { $token = (Get-Content $tokenFile -Raw).Trim() }
 if (-not $token) { $token = $env:TMDB_READ_ACCESS_TOKEN }
 if ($token) {
-    # Written into the app's own files, which survive an upgrade.
     $token | & $adb shell "run-as com.tvdroid17 sh -c 'cat > files/tmdb-token.txt'"
+    if ($LASTEXITCODE -ne 0) { throw 'The launcher is installed, but the TMDB token could not be copied' }
     $size = & $adb shell "run-as com.tvdroid17 wc -c files/tmdb-token.txt 2>/dev/null"
     Write-Host "TMDB token copied to the TV ($size bytes)."
 } else {

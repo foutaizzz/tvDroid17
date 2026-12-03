@@ -55,7 +55,6 @@ public class ArtworkBackdropView extends FrameLayout {
     private CinemetaClient.Frame pendingShowFrame;
     private int pendingShowVersion, pendingShowNext;
     private boolean pendingShowDescription;
-    private Bitmap testBackground;
     private long frameRevision, contentRevision;
 
     public ArtworkBackdropView(Context context, AttributeSet attrs) {
@@ -80,17 +79,14 @@ public class ArtworkBackdropView extends FrameLayout {
         int next = front == 0 ? 1 : 0;
         Layer incoming = layers[next];
         incoming.clear();
-        incoming.originalBackground = testBackground == null ? artwork.background : testBackground;
+        incoming.originalBackground = artwork.background;
         incoming.picture.setImageBitmap(incoming.originalBackground);
         incoming.picture.setScaleX(selected ? 1.035f : 1f);
         incoming.picture.setScaleY(selected ? 1.035f : 1f);
         incoming.blurredPicture.setScaleX(selected ? 1.035f : 1f);
         incoming.blurredPicture.setScaleY(selected ? 1.035f : 1f);
         incoming.detailsShade.setAlpha(selected ? 1f : 0f);
-        if (testBackground != null) {
-            incoming.logo.setVisibility(GONE);
-            incoming.title.setVisibility(GONE);
-        } else if (artwork.logo != null) {
+        if (artwork.logo != null) {
             incoming.logo.setImageBitmap(artwork.logo);
             incoming.hasLogo = true;
             incoming.hasTitle = false;
@@ -190,22 +186,6 @@ public class ArtworkBackdropView extends FrameLayout {
         finally { if (alpha < 1f) layer.setAlpha(alpha); }
     }
 
-    void setTestBackground(Bitmap bitmap) {
-        if (!BuildConfig.DEBUG) return;
-        testBackground = bitmap;
-        if (front >= 0) {
-            Layer current = layers[front];
-            current.originalBackground = bitmap;
-            current.picture.setImageBitmap(bitmap);
-            current.logo.setVisibility(GONE);
-            current.title.setVisibility(GONE);
-            current.hasLogo = current.hasTitle = false;
-            applyBlurMode(current);
-            contentRevision++;
-            notifyVisualChanged();
-        }
-    }
-
     void updateDescription(ArtworkPolicy.Item expected, String description) {
         if (expected == null || description == null) return;
         if (!description.trim().isEmpty()) expected.description = description;
@@ -295,7 +275,7 @@ public class ArtworkBackdropView extends FrameLayout {
     }
 
     void updateLogo(ArtworkPolicy.Item expected, Bitmap logo) {
-        if (front < 0 || item != expected || testBackground != null) return;
+        if (front < 0 || item != expected) return;
         logoPending = false;
         contentRevision++;
         Layer layer = layers[front];

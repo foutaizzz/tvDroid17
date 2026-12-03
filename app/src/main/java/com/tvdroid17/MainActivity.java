@@ -11,8 +11,6 @@ import android.Manifest;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Rect;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
@@ -59,7 +57,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.io.File;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -147,7 +144,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** Margin left around the top-bar icon, so the circle stays slightly smaller than the button. */
     private static final float CONTROL_BUTTON_INSET_DP = 1.5f;
     private boolean controlPanelOpen;
-    private boolean fixedArtworkTest;
     private SettingsMenu settingsMenu;
     private TextView btnWifi;
     private boolean wifiPermissionToastShown;
@@ -214,19 +210,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         disableSoundEffects(root);
         artworkView = findViewById(R.id.artwork);
         startupCover = findViewById(R.id.startupCover);
-        File testFiles = getExternalFilesDir(null);
-        if (BuildConfig.DEBUG && testFiles != null) {
-            File reference = new File(testFiles, "control-reference.jpg");
-            if (reference.isFile()) {
-                BitmapFactory.Options options = new BitmapFactory.Options();
-                options.inPreferredConfig = Bitmap.Config.RGB_565;
-                Bitmap fixture = BitmapFactory.decodeFile(reference.getAbsolutePath(), options);
-                if (fixture != null) {
-                    fixedArtworkTest = true;
-                    artworkView.setTestBackground(fixture);
-                }
-            }
-        }
         artworkSlideshow = new ArtworkSlideshow(artworkView);
         trailerClient = new TrailerClient(this);
         artworkTarget = findViewById(R.id.artworkTarget);
@@ -883,7 +866,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         else if (hadFocus && homeResumed && !controlsVisible) focusTile(Math.min(lastFocused, COLUMNS - 1));
         if (available) {
             TextView genres = findViewById(R.id.artworkGenres);
-            genres.setText(("series".equals(item.type) ? "Série" : "Film")
+            genres.setText(("series".equals(item.type) ? getString(R.string.series) : getString(R.string.movie))
                     + (item.genres.isEmpty() ? "" : " · " + item.genres));
             TextView description = findViewById(R.id.artworkDescription);
             boolean newDescription = !description.getText().toString().equals(item.description);
@@ -998,7 +981,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         editingPosition = position;
         editingBackup = adapter.snapshotOrder();
         adapter.setEditingPosition(position);
-        Toast.makeText(this, "Déplacer : flèches pour déplacer, OK pour valider, Retour pour annuler",
+        Toast.makeText(this, R.string.move_app_instructions,
                 Toast.LENGTH_LONG).show();
         return true;
     }
@@ -1220,7 +1203,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             };
             actions[ControlPanel.HOME] = () -> focusTile(Math.min(lastFocused, COLUMNS - 1));
             String network = btnWifi.getTooltipText() == null ? "" : btnWifi.getTooltipText().toString();
-            if (network.equals(getString(R.string.wifi))) network = hasInternet() ? "Connecté" : "";
+            if (network.equals(getString(R.string.wifi))) network = hasInternet() ? getString(R.string.connected) : "";
             controlPanel = new ControlPanel(this, findViewById(R.id.btnSettings), actions, network,
                     dockDecoration.sharedGlass());
             controlPanel.setOnClosed(() -> {
@@ -1280,9 +1263,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private void showPowerOptions() {
         if (!SourceKeyService.showPowerOptions()) {
-            new android.app.AlertDialog.Builder(this).setTitle("Alimentation")
-                    .setMessage("L'arrêt complet est protégé par Android. Le menu d'alimentation système n'est pas disponible actuellement. Utilisez le bouton d'alimentation de la télécommande.")
-                    .setPositiveButton("Fermer", null).show();
+            new android.app.AlertDialog.Builder(this).setTitle(R.string.power)
+                    .setMessage(R.string.power_unavailable)
+                    .setPositiveButton(R.string.close, null).show();
         }
     }
 

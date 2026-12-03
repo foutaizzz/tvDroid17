@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Shared Python bootstrap for the shell scripts (build-and-install.sh, run-tests.sh,
-# tools/disable.sh, tools/restore.sh).
+# Shared Python bootstrap for build-and-install.sh, tools/disable.sh and tools/restore.sh.
 #
 #   source tools/pyenv.sh     # defines PY
 #
