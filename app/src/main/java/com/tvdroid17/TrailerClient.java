@@ -32,6 +32,10 @@ final class TrailerClient {
         JSONArray videos = videoBlock == null ? null : videoBlock.optJSONArray("results");
         if (videos == null) return null;
         String originalLanguage = details.optString("original_language", "");
+        return selectTrailer(videos, originalLanguage);
+    }
+
+    static String selectTrailer(JSONArray videos, String originalLanguage) {
         String selectedKey = null;
         int selectedScore = Integer.MIN_VALUE;
         for (int i = 0; i < videos.length(); i++) {

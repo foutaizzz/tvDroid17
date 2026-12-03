@@ -1,5 +1,14 @@
 # Changements
 
+## tvDroid 17 — 1.3
+
+Robustesse et maintenabilité, sans changement fonctionnel ni visuel attendu.
+
+- Tous les libellés des pages de réglages sont externalisés dans les ressources, y compris les valeurs formatées dynamiquement.
+- Le préfixe des entrées HDMI est également une ressource.
+- La sélection des bandes-annonces est isolée et couverte par des tests : priorité au français et à la VF, langue d’origine, filtres et égalités.
+- Les textes affichés, la navigation et les comportements de la 1.2 restent inchangés.
+
 ## tvDroid 17 — 1.2
 
 Refactorisation sans changement fonctionnel ni visuel attendu.

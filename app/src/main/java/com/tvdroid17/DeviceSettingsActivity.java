@@ -109,15 +109,15 @@ public class DeviceSettingsActivity extends Activity {
 
     private String title() {
         switch(page) {
-            case "wifi": return "Wi-Fi";
-            case "network": return "Connexion réseau";
-            case "about": return "À propos";
-            case "date": return "Date et heure";
-            case "language": return "Langue";
-            case "storage": return "Stockage";
-            case "dream": return "Économiseur d’écran";
-            case "captions": return "Sous-titres";
-            default: return "Préférences relatives à l’appareil";
+            case "wifi": return getString(R.string.wifi);
+            case "network": return getString(R.string.settings_network_title);
+            case "about": return getString(R.string.settings_about_title);
+            case "date": return getString(R.string.settings_date_time);
+            case "language": return getString(R.string.settings_language_title);
+            case "storage": return getString(R.string.settings_storage_title);
+            case "dream": return getString(R.string.settings_dream_title);
+            case "captions": return getString(R.string.captions);
+            default: return getString(R.string.settings_device_title);
         }
     }
     private void populate() {
@@ -125,52 +125,52 @@ public class DeviceSettingsActivity extends Activity {
             case "wifi": wifi(); return;
             case "network": network(); return;
             case "about":
-                row("Modèle",Build.MODEL,"Informations du téléviseur.",R.drawable.ic_controls,null);
-                row("Version Android",Build.VERSION.RELEASE,"Version du système installé.",R.drawable.ic_controls,null);
-                row("Version du logiciel",Build.DISPLAY,"Version publiée par le fabricant.",R.drawable.ic_controls,null);
-                row("Descriptions françaises","TMDB","Les résumés français proviennent de TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.",R.drawable.ic_controls,null);
-                row("Bandes-annonces et résumés français", new TokenStore(this).isConfigured() ? "Clé TMDB présente sur la TV" : "Clé absente : désactivés",
-                        "La clé TMDB n’est pas dans l’APK : elle est lue depuis un fichier posé sur la TV à l’installation.",R.drawable.ic_controls,null);
-                row("Service Source (accessibilité)", accessibilityServiceOn() ? "Activé" : "Désactivé",
-                        "Filtre uniquement les touches Source et SET pour ouvrir les entrées et le centre de contrôle. Ne lit pas l’écran, ne conserve rien, n’envoie rien sur le réseau. Ouvrez les réglages d’accessibilité pour le désactiver.",
+                row(getString(R.string.settings_model),Build.MODEL,getString(R.string.settings_model_help),R.drawable.ic_controls,null);
+                row(getString(R.string.settings_android_version),Build.VERSION.RELEASE,getString(R.string.settings_android_version_help),R.drawable.ic_controls,null);
+                row(getString(R.string.settings_software_version),Build.DISPLAY,getString(R.string.settings_software_version_help),R.drawable.ic_controls,null);
+                row(getString(R.string.settings_french_descriptions),"TMDB",getString(R.string.settings_tmdb_attribution),R.drawable.ic_controls,null);
+                row(getString(R.string.settings_tmdb_features), new TokenStore(this).isConfigured() ? getString(R.string.settings_tmdb_present) : getString(R.string.settings_tmdb_missing),
+                        getString(R.string.settings_tmdb_help),R.drawable.ic_controls,null);
+                row(getString(R.string.settings_source_service), accessibilityServiceOn() ? getString(R.string.enabled) : getString(R.string.disabled),
+                        getString(R.string.settings_accessibility_help),
                         R.drawable.ic_accessibility, () -> open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-                row("Informations système",null,"Retrouvez les informations détaillées et les mises à jour du téléviseur.",R.drawable.ic_controls,()->nativePage(".about.AboutActivity")); return;
+                row(getString(R.string.settings_system_info),null,getString(R.string.settings_system_info_help),R.drawable.ic_controls,()->nativePage(".about.AboutActivity")); return;
             case "date":
-                row("Date et heure",DateFormat.getDateTimeInstance(DateFormat.LONG,DateFormat.SHORT,Locale.FRANCE).format(new Date()),"La date et l’heure actuelles du téléviseur.",R.drawable.ic_timer,null);
-                row("Réglage automatique",Settings.Global.getInt(getContentResolver(),Settings.Global.AUTO_TIME,0)==1?"Activé":"Désactivé","Synchronisation de l’heure du système.",R.drawable.ic_timer,null);
-                row("Fuseau horaire",TimeZone.getDefault().getID(),"Fuseau horaire utilisé par le téléviseur.",R.drawable.ic_timer,null);
-                row("Modifier la date et l’heure",null,"Ajustez l’heure et sa synchronisation.",R.drawable.ic_timer,()->nativePage(".system.DateTimeActivity")); return;
+                row(getString(R.string.settings_date_time),DateFormat.getDateTimeInstance(DateFormat.LONG,DateFormat.SHORT,Locale.FRANCE).format(new Date()),getString(R.string.settings_date_time_help),R.drawable.ic_timer,null);
+                row(getString(R.string.settings_auto_time),Settings.Global.getInt(getContentResolver(),Settings.Global.AUTO_TIME,0)==1?getString(R.string.enabled):getString(R.string.disabled),getString(R.string.settings_auto_time_help),R.drawable.ic_timer,null);
+                row(getString(R.string.settings_timezone),TimeZone.getDefault().getID(),getString(R.string.settings_timezone_help),R.drawable.ic_timer,null);
+                row(getString(R.string.settings_edit_date_time),null,getString(R.string.settings_edit_date_time_help),R.drawable.ic_timer,()->nativePage(".system.DateTimeActivity")); return;
             case "language":
-                row("Langue du téléviseur",getResources().getConfiguration().getLocales().get(0).getDisplayName(Locale.FRANCE),"Langue utilisée dans les menus Android.",R.drawable.ic_controls,null);
-                row("Changer de langue",null,"Choisissez une autre langue pour le téléviseur.",R.drawable.ic_controls,()->nativePage(".system.LanguageActivity")); return;
+                row(getString(R.string.settings_tv_language),getResources().getConfiguration().getLocales().get(0).getDisplayName(Locale.FRANCE),getString(R.string.settings_tv_language_help),R.drawable.ic_controls,null);
+                row(getString(R.string.settings_change_language),null,getString(R.string.settings_change_language_help),R.drawable.ic_controls,()->nativePage(".system.LanguageActivity")); return;
             case "storage":
                 File disk=Environment.getDataDirectory();
-                row("Espace disponible",android.text.format.Formatter.formatFileSize(this,disk.getUsableSpace()),"Espace encore disponible sur le stockage interne.",R.drawable.ic_apps,null);
-                row("Capacité totale",android.text.format.Formatter.formatFileSize(this,disk.getTotalSpace()),"Capacité de la partition de données Android.",R.drawable.ic_apps,null);
-                row("Gérer le stockage",null,"Consultez les applications et les supports de stockage.",R.drawable.ic_apps,()->nativePage(".device.StorageResetActivity")); return;
+                row(getString(R.string.settings_available_space),android.text.format.Formatter.formatFileSize(this,disk.getUsableSpace()),getString(R.string.settings_available_space_help),R.drawable.ic_apps,null);
+                row(getString(R.string.settings_total_capacity),android.text.format.Formatter.formatFileSize(this,disk.getTotalSpace()),getString(R.string.settings_total_capacity_help),R.drawable.ic_apps,null);
+                row(getString(R.string.settings_manage_storage),null,getString(R.string.settings_manage_storage_help),R.drawable.ic_apps,()->nativePage(".device.StorageResetActivity")); return;
             case "dream":
                 String city=getString(R.string.weather_city);
-                row("Apparence","Cadran rouge sur fond noir","Une horloge à aiguilles et la météo de "+city+" : température, conditions et minimum/maximum du jour.",R.drawable.ic_timer,null);
-                row("Météo",city,"Données : Open-Meteo (https://open-meteo.com), licence CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Conditions traduites en français. Actualisation toutes les vingt minutes. La ville est configurée localement, sans géolocalisation par IP.",R.drawable.ic_wifi,null);
-                row("Délai et activation",null,"Réglez le démarrage de l’économiseur d’écran.",R.drawable.ic_timer,()->nativePage(".device.display.daydream.DaydreamActivity")); return;
+                row(getString(R.string.settings_appearance),getString(R.string.settings_clock_appearance),getString(R.string.settings_dream_description,city),R.drawable.ic_timer,null);
+                row(getString(R.string.settings_weather),city,getString(R.string.settings_weather_help),R.drawable.ic_wifi,null);
+                row(getString(R.string.settings_dream_timing),null,getString(R.string.settings_dream_timing_help),R.drawable.ic_timer,()->nativePage(".device.display.daydream.DaydreamActivity")); return;
             case "captions":
                 CaptioningManager manager=getSystemService(CaptioningManager.class);
-                row("Sous-titres",manager!=null && manager.isEnabled()?"Activés":"Désactivés","Préférence de sous-titrage Android. Les applications peuvent avoir leurs propres réglages.",R.drawable.ic_accessibility,null);
-                row("Taille du texte",manager==null?"Par défaut":Math.round(manager.getFontScale()*100)+" %","Taille de texte choisie dans les préférences Android.",R.drawable.ic_accessibility,null);
-                row("Modifier les sous-titres",null,"Choisissez la langue, la taille et le style des sous-titres.",R.drawable.ic_accessibility,()->nativePage(".system.CaptionSetupActivity")); return;
+                row(getString(R.string.captions),manager!=null && manager.isEnabled()?getString(R.string.enabled_plural):getString(R.string.disabled_plural),getString(R.string.settings_caption_state_help),R.drawable.ic_accessibility,null);
+                row(getString(R.string.settings_text_size),manager==null?getString(R.string.settings_default):getString(R.string.settings_percent_value,Math.round(manager.getFontScale()*100)),getString(R.string.settings_text_size_help),R.drawable.ic_accessibility,null);
+                row(getString(R.string.settings_edit_captions),null,getString(R.string.settings_edit_captions_help),R.drawable.ic_accessibility,()->nativePage(".system.CaptionSetupActivity")); return;
             default:
-                link("À propos","Informations et version du téléviseur.",R.drawable.ic_controls,"about");
-                link("Date et heure","Heure, synchronisation et fuseau horaire.",R.drawable.ic_timer,"date");
-                link("Langue","Langue des menus du téléviseur.",R.drawable.ic_controls,"language");
-                row("Clavier",null,"Configuration du clavier et de la saisie.",R.drawable.ic_controls,()->nativePage(".inputmethod.KeyboardActivity"));
-                row("Entrées",null,"Personnalisez les entrées du téléviseur.",R.drawable.ic_input,()->nativePage(".system.InputsActivity"));
-                row("Image",null,"Réglez l’image avec les commandes du fabricant.",R.drawable.ic_settings,()->nativePage(".partnercustomizer.picture.PictureActivity"));
-                row("Son",null,"Réglez les sorties audio et le son du téléviseur.",R.drawable.ic_sound,()->open(new Intent(Settings.ACTION_SOUND_SETTINGS)));
-                link("Stockage","Espace disponible et gestion du stockage.",R.drawable.ic_apps,"storage");
-                link("Économiseur d’écran","Horloge et déclenchement de l’économiseur.",R.drawable.ic_timer,"dream");
-                link("Sous-titres","Langue, taille et présentation des sous-titres.",R.drawable.ic_accessibility,"captions");
-                link("Wi-Fi","Connexion et informations réseau.",R.drawable.ic_wifi,"wifi");
-                row("Autres préférences Android",null,"Retrouvez toutes les options proposées par Xiaomi et Android.",R.drawable.ic_controls,()->nativePage(".MainSettings"));
+                link(getString(R.string.settings_about_title),getString(R.string.settings_about_detail),R.drawable.ic_controls,"about");
+                link(getString(R.string.settings_date_time),getString(R.string.settings_date_detail),R.drawable.ic_timer,"date");
+                link(getString(R.string.settings_language_title),getString(R.string.settings_language_detail),R.drawable.ic_controls,"language");
+                row(getString(R.string.settings_keyboard),null,getString(R.string.settings_keyboard_help),R.drawable.ic_controls,()->nativePage(".inputmethod.KeyboardActivity"));
+                row(getString(R.string.settings_inputs),null,getString(R.string.settings_inputs_help),R.drawable.ic_input,()->nativePage(".system.InputsActivity"));
+                row(getString(R.string.settings_picture),null,getString(R.string.settings_picture_help),R.drawable.ic_settings,()->nativePage(".partnercustomizer.picture.PictureActivity"));
+                row(getString(R.string.settings_sound),null,getString(R.string.settings_sound_help),R.drawable.ic_sound,()->open(new Intent(Settings.ACTION_SOUND_SETTINGS)));
+                link(getString(R.string.settings_storage_title),getString(R.string.settings_storage_detail),R.drawable.ic_apps,"storage");
+                link(getString(R.string.settings_dream_title),getString(R.string.settings_dream_detail),R.drawable.ic_timer,"dream");
+                link(getString(R.string.captions),getString(R.string.settings_captions_detail),R.drawable.ic_accessibility,"captions");
+                link(getString(R.string.wifi),getString(R.string.settings_wifi_detail),R.drawable.ic_wifi,"wifi");
+                row(getString(R.string.settings_other_android),null,getString(R.string.settings_other_android_help),R.drawable.ic_controls,()->nativePage(".MainSettings"));
         }
     }
     private void wifi() {
@@ -182,30 +182,30 @@ public class DeviceSettingsActivity extends Activity {
         NetworkCapabilities caps=active==null?null:cm.getNetworkCapabilities(active);
         boolean connected=(caps!=null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))
                 || (info!=null && info.getNetworkId()!=-1);
-        if(name==null || name.isEmpty() || name.equals("<unknown ssid>")) name=connected?"Connecté":"Non connecté";
+        if(name==null || name.isEmpty() || name.equals("<unknown ssid>")) name=connected?getString(R.string.connected):getString(R.string.settings_not_connected);
         else name=name.replace("\"","");
-        row("Wi-Fi",wifi!=null && wifi.isWifiEnabled()?"Activé":"Désactivé","État du Wi-Fi du téléviseur.",R.drawable.ic_wifi,null);
-        row("Réseau actuel",name,"Consultez les informations de la connexion actuelle.",R.drawable.ic_wifi,()->showPage("network"));
-        row("Choisir un réseau",null,"Connectez le téléviseur à un réseau Wi-Fi ou modifiez la connexion.",R.drawable.ic_wifi,()->open(new Intent(Settings.ACTION_WIFI_SETTINGS)));
-        row("Réglages réseau avancés",null,"Accédez aux paramètres IP, DNS et aux réseaux enregistrés.",R.drawable.ic_wifi,()->nativePage(".connectivity.NetworkActivity"));
+        row(getString(R.string.wifi),wifi!=null && wifi.isWifiEnabled()?getString(R.string.enabled):getString(R.string.disabled),getString(R.string.settings_wifi_state_help),R.drawable.ic_wifi,null);
+        row(getString(R.string.settings_current_network),name,getString(R.string.settings_current_network_help),R.drawable.ic_wifi,()->showPage("network"));
+        row(getString(R.string.settings_choose_network),null,getString(R.string.settings_choose_network_help),R.drawable.ic_wifi,()->open(new Intent(Settings.ACTION_WIFI_SETTINGS)));
+        row(getString(R.string.settings_advanced_network),null,getString(R.string.settings_advanced_network_help),R.drawable.ic_wifi,()->nativePage(".connectivity.NetworkActivity"));
     }
     private void network() {
         ConnectivityManager cm=getSystemService(ConnectivityManager.class);
         android.net.Network active=cm==null?null:cm.getActiveNetwork();
         NetworkCapabilities caps=active==null?null:cm.getNetworkCapabilities(active);
-        row("Accès Internet",caps!=null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)?"Connecté":"Non disponible","État de la connexion Internet vérifié par Android.",R.drawable.ic_wifi,null);
+        row(getString(R.string.settings_internet_access),caps!=null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)?getString(R.string.connected):getString(R.string.settings_internet_unavailable),getString(R.string.settings_internet_help),R.drawable.ic_wifi,null);
         WifiManager wifi=(WifiManager)getApplicationContext().getSystemService(WIFI_SERVICE);
         WifiInfo info=wifi==null?null:wifi.getConnectionInfo();
         if(info!=null && info.getNetworkId()!=-1) {
-            row("Signal Wi-Fi",(WifiManager.calculateSignalLevel(info.getRssi(),5)+1)+" / 5","Puissance du signal du réseau actuel.",R.drawable.ic_wifi,null);
-            row("Vitesse de liaison",info.getLinkSpeed()>0?info.getLinkSpeed()+" Mbit/s":"Indisponible","Vitesse de la liaison Wi-Fi ; ce n’est pas une mesure du débit Internet.",R.drawable.ic_wifi,null);
+            row(getString(R.string.settings_wifi_signal),getString(R.string.settings_signal_value,WifiManager.calculateSignalLevel(info.getRssi(),5)+1),getString(R.string.settings_signal_help),R.drawable.ic_wifi,null);
+            row(getString(R.string.settings_link_speed),info.getLinkSpeed()>0?getString(R.string.settings_link_speed_value,info.getLinkSpeed()):getString(R.string.settings_unavailable),getString(R.string.settings_link_speed_help),R.drawable.ic_wifi,null);
         }
         android.net.LinkProperties links=active==null?null:cm.getLinkProperties(active);
         if(links!=null) {
             String addresses=android.text.TextUtils.join("\n",links.getLinkAddresses());
-            row("Adresses réseau",addresses.isEmpty()?"Indisponible":addresses,"Adresses attribuées au téléviseur sur le réseau local.",R.drawable.ic_wifi,null);
+            row(getString(R.string.settings_network_addresses),addresses.isEmpty()?getString(R.string.settings_unavailable):addresses,getString(R.string.settings_network_addresses_help),R.drawable.ic_wifi,null);
         }
-        row("Configurer la connexion",null,"Modifiez les paramètres du réseau.",R.drawable.ic_wifi,()->open(new Intent(Settings.ACTION_WIFI_SETTINGS)));
+        row(getString(R.string.settings_configure_network),null,getString(R.string.settings_configure_network_help),R.drawable.ic_wifi,()->open(new Intent(Settings.ACTION_WIFI_SETTINGS)));
     }
     private void link(String title,String detail,int cardIcon,String destination) {
         row(title,null,detail,cardIcon,()->showPage(destination));
