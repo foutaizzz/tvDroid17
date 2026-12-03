@@ -5,17 +5,9 @@ import android.content.Context;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -30,18 +22,17 @@ import java.util.concurrent.Future;
  */
 final class TrendingClient {
     private static final String BASE = "https://api.themoviedb.org/3";
-    private static final int MAX_RESPONSE = 512 * 1024;
     private static final int MAX_TITLES = 20;
     private static final int WORKERS = 5;
-    private static final int TIMEOUT_MS = 6_000;
 
     private final TokenStore tokens;
+    private final TmdbHttpClient http;
     private final ExecutorService pool = Executors.newFixedThreadPool(WORKERS);
-    private final Set<HttpURLConnection> connections = Collections.synchronizedSet(new LinkedHashSet<>());
     private final List<Future<?>> pending = new ArrayList<>();
 
     TrendingClient(Context context) {
         tokens = new TokenStore(context);
+        http = new TmdbHttpClient(tokens::token);
     }
 
     boolean isConfigured() { return tokens.isConfigured(); }
@@ -54,10 +45,7 @@ final class TrendingClient {
             pending.clear();
         }
         for (Future<?> future : futures) future.cancel(true);
-        synchronized (connections) {
-            for (HttpURLConnection connection : connections) connection.disconnect();
-            connections.clear();
-        }
+        http.cancel();
     }
 
     /**
@@ -118,47 +106,7 @@ final class TrendingClient {
     }
 
     private JSONObject request(String address) throws IOException {
-        // A kept-alive connection may have been closed by the server in the meantime: a
-        // second try opens a fresh one and succeeds.
-        try {
-            return openRequest(address);
-        } catch (IOException failed) {
-            if (Thread.currentThread().isInterrupted()) throw failed;
-            return openRequest(address);
-        }
-    }
-
-    private JSONObject openRequest(String address) throws IOException {
-        HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
-        connections.add(connection);
-        try {
-            connection.setRequestMethod("GET");
-            connection.setUseCaches(false);
-            connection.setConnectTimeout(4_000);
-            connection.setReadTimeout(6_000);
-            connection.setRequestProperty("Accept", "application/json");
-            connection.setRequestProperty("Authorization", "Bearer " + tokens.token());
-            connection.setRequestProperty("Cache-Control", "no-store");
-            int status = connection.getResponseCode();
-            if (status != HttpURLConnection.HTTP_OK) throw new IOException("TMDB HTTP " + status);
-            if (connection.getContentLengthLong() > MAX_RESPONSE) throw new IOException("TMDB response too large");
-            try (InputStream input = connection.getInputStream();
-                 ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
-                byte[] buffer = new byte[8_192];
-                int count;
-                while ((count = input.read(buffer)) != -1) {
-                    if (bytes.size() + count > MAX_RESPONSE) throw new IOException("TMDB response too large");
-                    bytes.write(buffer, 0, count);
-                }
-                return new JSONObject(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
-            } catch (Exception invalid) {
-                if (invalid instanceof IOException) throw (IOException) invalid;
-                throw new IOException("Invalid TMDB response", invalid);
-            }
-        } finally {
-            connection.disconnect();
-            connections.remove(connection);
-        }
+        return http.get(address);
     }
 
     /** One trending title, before its IMDb id is known. */

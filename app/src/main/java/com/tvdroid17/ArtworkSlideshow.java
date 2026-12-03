@@ -13,7 +13,6 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.Future;
 
 /** Owns transient artwork requests; lifecycle/network changes invalidate every old callback. */
 final class ArtworkSlideshow {
@@ -36,7 +35,6 @@ final class ArtworkSlideshow {
     private List<ArtworkPolicy.Item> catalogue = new ArrayList<>();
     private long catalogueTime;
     private int position, generation, displayedPosition = -1, requestedPosition = -1;
-    private int descriptionGeneration;
     private int failedPosition = -1;
     private int consecutiveFailures;
     private long remainingAutoAdvanceMs = INTERVAL_MS;
@@ -255,7 +253,6 @@ final class ArtworkSlideshow {
         // the French text really arrives, and it is never left hidden.
         scheduleDescriptionFallback(item, fallback);
         if (!descriptionRequests.add(key)) return;
-        int descriptionVersion = descriptionGeneration;
         pendingDescription = descriptionWorker.submit(() -> {
             // A previous task may have left the thread interrupted: the flag is cleared, or
             // every socket read of this one would fail.
@@ -293,7 +290,6 @@ final class ArtworkSlideshow {
     }
 
     private void cancelDescriptionLoads() {
-        descriptionGeneration++;
         if (pendingDescription != null) {
             pendingDescription.cancel(true);
             pendingDescription = null;

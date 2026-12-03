@@ -24,6 +24,7 @@ import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Dropdown menu of TV inputs (HDMI ports with connection state, AV, Live TV).
@@ -117,7 +118,7 @@ final class InputsPanel {
                 CharSequence l = info.loadLabel(activity);
                 String label = l == null ? info.getId() : l.toString();
                 boolean hdmi = info.getType() == TvInputInfo.TYPE_HDMI;
-                if (hdmi && !label.toUpperCase().contains("HDMI")) label = "HDMI " + label;
+                if (hdmi && !label.toUpperCase(Locale.ROOT).contains("HDMI")) label = "HDMI " + label;
                 final String id = info.getId();
                 int state = hdmi && hdmiStateBogus ? -1 : tim.getInputState(id);
                 addRow(rows, p, hdmi ? R.drawable.ic_input : R.drawable.ic_av, label, state,

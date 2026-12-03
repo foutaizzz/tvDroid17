@@ -5,22 +5,17 @@ import android.content.Context;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
 
 /** Resolves a playable YouTube trailer from TMDB metadata using the catalogue IMDb id. */
 final class TrailerClient {
     private static final String BASE = "https://api.themoviedb.org/3";
-    private static final int MAX_RESPONSE = 512 * 1024;
     private final TokenStore tokens;
-    private volatile HttpURLConnection activeConnection;
+    private final TmdbHttpClient http;
 
     TrailerClient(Context context) {
         tokens = new TokenStore(context);
+        http = new TmdbHttpClient(tokens::token);
     }
 
     boolean isConfigured() { return tokens.isConfigured(); }
@@ -79,54 +74,10 @@ final class TrailerClient {
     }
 
     void cancel() {
-        HttpURLConnection connection = activeConnection;
-        if (connection != null) connection.disconnect();
+        http.cancel();
     }
 
     private JSONObject request(String address) throws IOException {
-        if (Thread.currentThread().isInterrupted()) throw new IOException("Cancelled");
-        // The television keeps its connections alive: a reused one may have been closed by the
-        // server in the meantime, and the answer then fails on a dead socket. A second try
-        // opens a fresh connection and succeeds.
-        try {
-            return openRequest(address);
-        } catch (IOException failed) {
-            if (Thread.currentThread().isInterrupted()) throw failed;
-            android.util.Log.d("Trailer", "TMDB request retried", failed);
-            return openRequest(address);
-        }
-    }
-
-    private JSONObject openRequest(String address) throws IOException {
-        HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
-        activeConnection = connection;
-        try {
-            connection.setRequestMethod("GET");
-            connection.setUseCaches(false);
-            connection.setConnectTimeout(4_000);
-            connection.setReadTimeout(6_000);
-            connection.setRequestProperty("Accept", "application/json");
-            connection.setRequestProperty("Authorization", "Bearer " + tokens.token());
-            connection.setRequestProperty("Cache-Control", "no-store");
-            int status = connection.getResponseCode();
-            if (status != HttpURLConnection.HTTP_OK) throw new IOException("TMDB HTTP " + status);
-            if (connection.getContentLengthLong() > MAX_RESPONSE) throw new IOException("TMDB response too large");
-            try (InputStream input = connection.getInputStream(); ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
-                byte[] buffer = new byte[8_192];
-                int count;
-                while ((count = input.read(buffer)) != -1) {
-                    if (Thread.currentThread().isInterrupted()) throw new IOException("Cancelled");
-                    if (bytes.size() + count > MAX_RESPONSE) throw new IOException("TMDB response too large");
-                    bytes.write(buffer, 0, count);
-                }
-                return new JSONObject(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
-            } catch (Exception invalid) {
-                if (invalid instanceof IOException) throw (IOException) invalid;
-                throw new IOException("Invalid TMDB response", invalid);
-            }
-        } finally {
-            connection.disconnect();
-            if (activeConnection == connection) activeConnection = null;
-        }
+        return http.get(address);
     }
 }

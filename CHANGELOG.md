@@ -1,5 +1,15 @@
 # Changements
 
+## tvDroid 17 — 1.2
+
+Refactorisation sans changement fonctionnel ni visuel attendu.
+
+- `MainActivity` réduite de 1 305 à moins de 750 lignes : contrôleurs dédiés pour la barre d’état, les bandes-annonces, les détails artwork et le scroll dock/grille.
+- Client HTTP TMDB mutualisé pour les tendances, résumés français et bandes-annonces, avec les mêmes délais, limites, retry et annulations.
+- Tests HTTP locaux ajoutés, sans TV ni service externe.
+- Nettoyage de code mort et de ressources inutilisées ; lint ajouté à la CI.
+- Aucune modification des layouts, dimensions, images, durées d’animation ou règles de navigation.
+
 ## tvDroid 17 — 1.1
 
 Version de stabilisation : l’affichage et les comportements de la V1 sur la TV de référence sont conservés.

@@ -1,6 +1,6 @@
 # tvDroid 17
 
-Launcher pour téléviseurs Android TV, construit à partir de l’expérience validée sur une Xiaomi Mi TV sous Android TV 10. La version 1.1 conserve l’interface et les fonctions de la V1 : dock et grille, diaporama de films/séries, panneaux de contrôle et de sources, service des touches SET/INPUT, réglages personnalisés et économiseur d’écran avec baisse réelle du rétroéclairage sur le firmware Xiaomi testé.
+Launcher pour téléviseurs Android TV, construit à partir de l’expérience validée sur une Xiaomi Mi TV sous Android TV 10. La version 1.2 conserve l’interface et les fonctions de la V1 : dock et grille, diaporama de films/séries, panneaux de contrôle et de sources, service des touches SET/INPUT, réglages personnalisés et économiseur d’écran avec baisse réelle du rétroéclairage sur le firmware Xiaomi testé.
 
 > **Compatibilité :** le projet vise Android 8 (API 26) et supérieur, mais les panneaux système, le rétroéclairage et les touches de télécommande dépendent du fabricant. SET/INPUT et `picture_backlight` ont été intégrés pour le firmware Xiaomi testé ; leur prise en charge n’est pas garantie sur toutes les TV.
 
@@ -36,7 +36,7 @@ Les APK publiés seront attachés aux versions GitHub dans **Releases**. Sur la 
 
 ```sh
 adb connect ADRESSE_IP_DE_LA_TV:5555
-adb install -r tvDroid17-v1.1.apk
+adb install -r tvDroid17-v1.2.apk
 adb shell cmd package set-home-activity --user 0 com.tvdroid17/.MainActivity
 ```
 
@@ -97,7 +97,7 @@ export TVDROID17_KEYPASS='MOT_DE_PASSE_CLE' # facultatif si identique au précé
 ./sign-release.sh
 ```
 
-Sous PowerShell, utilisez `$env:TVDROID17_STOREPASS`, éventuellement `$env:TVDROID17_KEYPASS`, puis `.\sign-release.ps1`. Les chemins et l’alias peuvent être remplacés avec `TVDROID17_KEYSTORE` et `TVDROID17_KEY_ALIAS`. Le script vérifie la signature et produit `app/build/outputs/apk/release/tvDroid17-v1.1.apk` ; il ne publie rien et ne contacte pas la TV.
+Sous PowerShell, utilisez `$env:TVDROID17_STOREPASS`, éventuellement `$env:TVDROID17_KEYPASS`, puis `.\sign-release.ps1`. Les chemins et l’alias peuvent être remplacés avec `TVDROID17_KEYSTORE` et `TVDROID17_KEY_ALIAS`. Le script vérifie la signature et produit `app/build/outputs/apk/release/tvDroid17-v1.2.apk` ; il ne publie rien et ne contacte pas la TV.
 
 ## Personnaliser pour sa TV
 

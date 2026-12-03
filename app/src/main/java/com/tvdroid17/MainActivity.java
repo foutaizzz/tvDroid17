@@ -1,32 +1,15 @@
 package com.tvdroid17;
 
-import android.animation.ObjectAnimator;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.BroadcastReceiver;
 import android.content.IntentFilter;
-import android.Manifest;
-import android.content.pm.ApplicationInfo;
-import android.content.pm.PackageManager;
 import android.graphics.Color;
-import android.graphics.Rect;
-import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.GradientDrawable;
-import android.media.AudioAttributes;
-import android.media.AudioManager;
-import android.media.AudioPlaybackConfiguration;
-import android.media.tv.TvContract;
-import android.media.tv.TvInputInfo;
-import android.media.tv.TvInputManager;
-import android.net.ConnectivityManager;
-import android.net.Network;
-import android.net.NetworkCapabilities;
-import android.net.wifi.WifiInfo;
-import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -41,25 +24,14 @@ import android.view.animation.LayoutAnimationController;
 import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
-import android.widget.LinearLayout;
-import android.widget.PopupWindow;
 import android.widget.TextView;
 import android.widget.Toast;
-import android.util.Log;
 
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 
 /**
  * tvOS style home with a pinned dock, app grid and local tile focus scaling.
@@ -82,9 +54,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     /** Tiles per row and dock slots (res/values/config.xml, columns). Set in onCreate. */
     static int COLUMNS = 4;
-    private static final long MINUTE_MS = 60_000L;
     private static final long STARTUP_ARTWORK_GRACE_MS = 10_000L;
-    private String liveTvPkg;
 
     private AppAdapter adapter;
     private RecyclerView grid;
@@ -95,32 +65,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private View artworkTarget;
     private View artworkDetails;
     private View startupCover;
-    private TrailerClient trailerClient;
-    private final ExecutorService trailerWorker = Executors.newSingleThreadExecutor();
-    private Future<?> trailerLookup;
-    private ArtworkPolicy.Item trailerLookupItem;
-    private int trailerLookupGeneration;
-    private final Map<String, String> trailerKeyCache = new HashMap<>();
-    private final Set<String> completedTrailerLookups = new HashSet<>();
-    private int trailerGeneration;
-    private boolean trailerDelayElapsed, trailerLookupDone, trailerSurfaceActive;
-    private boolean trailerPlaying, trailerUiHidden, trailerAttempted, trailerPlayerReady, trailerPlayRequested;
-    private String pendingTrailerKey;
-    private final Runnable trailerDelay = () -> {
-        trailerDelayElapsed = true;
-        maybeStartTrailer(trailerGeneration);
-    };
-    private final Runnable trailerHideInfo = () -> hideTrailerDetails(trailerGeneration);
-    private final Runnable trailerStartTimeout = () -> finishTrailer(trailerGeneration);
-    private long detailsFrameRevision = -1;
-    private boolean browsingApps;
-    private boolean gridScrolledIntoApps;
-    /** The dock slide, kept apart from the grid's own alpha animations. */
-    private ObjectAnimator dockSlide;
+    private TrailerController trailerController;
+    private ArtworkDetailsController detailsController;
+    private DockScrollController dockScroll;
     private int pendingArtworkFocus = RecyclerView.NO_POSITION;
-    private int pendingVerticalTarget = RecyclerView.NO_POSITION;
-    private int pendingVerticalDirection;
-    private int drawerScrollGeneration;
     private boolean homeResumed;
     private final BroadcastReceiver packagesChanged = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -144,9 +92,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** Margin left around the top-bar icon, so the circle stays slightly smaller than the button. */
     private static final float CONTROL_BUTTON_INSET_DP = 1.5f;
     private boolean controlPanelOpen;
-    private SettingsMenu settingsMenu;
-    private TextView btnWifi;
-    private boolean wifiPermissionToastShown;
+    private StatusBarController statusBar;
     // Static so they survive the activity being destroyed while another app is open (low-memory TVs,
     // or Developer options → "Don't keep activities"); they only reset when the process dies.
     private static int lastFocused = 0;
@@ -160,43 +106,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable startupCoverTimeout = this::revealStartupContent;
-    /** Refreshes the network pill when the connection changes: at boot Wi-Fi often connects after Home is shown. */
-    private final ConnectivityManager.NetworkCallback networkCallback = new ConnectivityManager.NetworkCallback() {
-        @Override
-        public void onAvailable(@NonNull Network network) {
-            handler.post(MainActivity.this::updateWifiLabel);
-            handler.post(MainActivity.this::refreshArtworkConnectivity);
-        }
-
-        @Override
-        public void onLost(@NonNull Network network) {
-            handler.post(MainActivity.this::updateWifiLabel);
-            handler.post(MainActivity.this::refreshArtworkConnectivity);
-        }
-
-        @Override
-        public void onCapabilitiesChanged(@NonNull Network network, @NonNull NetworkCapabilities capabilities) {
-            handler.post(MainActivity.this::refreshArtworkConnectivity);
-        }
-    };
-    private final Runnable minuteTick = new Runnable() {
-        @Override
-        public void run() {
-            updateWifiLabel();
-            handler.postDelayed(this, MINUTE_MS);
-        }
-    };
-    /** Shows the equalizer in the status bar while another application plays something. */
-    private final AudioManager.AudioPlaybackCallback audioCallback =
-            new AudioManager.AudioPlaybackCallback() {
-                @Override
-                public void onPlaybackConfigChanged(List<AudioPlaybackConfiguration> configurations) {
-                    handler.post(() -> updateAudioIndicator(configurations));
-                }
-            };
-    private AudioManager audioManager;
-    private View audioIndicator;
-    private boolean audioCallbackRegistered;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -204,18 +113,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         setContentView(R.layout.activity_main);
         density = getResources().getDisplayMetrics().density;
         COLUMNS = Math.max(1, getResources().getInteger(R.integer.columns));
-        liveTvPkg = getString(R.string.live_tv_package).trim();
 
         root = findViewById(R.id.root);
         disableSoundEffects(root);
         artworkView = findViewById(R.id.artwork);
         startupCover = findViewById(R.id.startupCover);
         artworkSlideshow = new ArtworkSlideshow(artworkView);
-        trailerClient = new TrailerClient(this);
         artworkTarget = findViewById(R.id.artworkTarget);
         artworkDetails = findViewById(R.id.artworkDetails);
         artworkView.setArtworkChangedListener(() -> {
-            updateArtworkTarget();
+            detailsController.update();
             // ArtworkSlideshow only commits a frame after its background and logo (or text
             // fallback) are ready. Reveal the artwork and launcher chrome in the same draw.
             if (artworkView.currentItem() != null) revealStartupContent();
@@ -230,13 +137,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 // The backdrop is no longer blurred: the title is back, and the details block
                 // is placed below it again.
                 ArtworkPolicy.Item item = artworkView.currentItem();
-                if (item != null) placeDetailsBlock(item, findViewById(R.id.artworkGenres),
-                        findViewById(R.id.summaryScroll));
+                if (item != null) detailsController.placeDetailsBlock(item);
             }
-            if (focused) beginTrailerFocus();
-            else clearTrailerFocus();
-            if (focused) hideDockForArtwork();
-            else showDock();
+            if (focused) trailerController.beginFocus();
+            else trailerController.clearFocus();
+            if (focused) dockScroll.hideDockForArtwork();
+            else dockScroll.showDock();
             artworkSlideshow.setHeld(focused);
             artworkView.setArtworkSelected(focused);
             // The details block is shown when the artwork is selected and the control panel is
@@ -265,7 +171,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
             if (key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT) {
                 if (event.getRepeatCount() == 0) {
-                    clearTrailerFocus();
+                    trailerController.clearFocus();
                     artworkSlideshow.move(key == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1);
                 }
                 return true;
@@ -275,8 +181,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         artworkTarget.setOnClickListener(v -> {
             // Nothing to open: the artwork is only a backdrop for the description.
         });
-        btnWifi = findViewById(R.id.btnWifi);
-        audioIndicator = findViewById(R.id.audioIndicator);
+        TextView btnWifi = findViewById(R.id.btnWifi);
+        statusBar = new StatusBarController(this, btnWifi, findViewById(R.id.audioIndicator), handler,
+                () -> { if (artworkSlideshow != null) artworkSlideshow.setOnline(statusBar.hasInternet()); },
+                () -> trailerController.hasActiveSurface());
 
         grid = findViewById(R.id.grid);
         grid.setLayoutManager(new TvGridLayoutManager(this, COLUMNS));
@@ -311,6 +219,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 AnimationUtils.loadAnimation(this, R.anim.tile_enter), 0.025f));
         adapter = new AppAdapter(this, this, COLUMNS);
         grid.setAdapter(adapter);
+        dockScroll = new DockScrollController(root, grid, COLUMNS, density, () -> homeResumed);
+        trailerController = new TrailerController(new TrailerClient(this), handler, artworkTarget,
+                topButtons, grid, artworkView, artworkSlideshow);
+        detailsController = new ArtworkDetailsController(this, root, artworkView, artworkTarget,
+                artworkDetails, trailerController,
+                () -> { if (homeResumed && !artworkView.controlsVisible())
+                    focusTile(Math.min(lastFocused, COLUMNS - 1)); },
+                this::restorePendingArtworkFocus);
 
         // tvOS layout: push the dock row to the bottom of the screen; the grid hides below until you press Down.
         grid.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
@@ -330,7 +246,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
 
         View btnInputs = findViewById(R.id.btnInputs);
-        View btnSettings = findViewById(R.id.btnSettings);
+        View btnSettings = controlButton;
         btnInputs.setOnClickListener(v -> toggleInputs());
         btnWifi.setOnClickListener(v -> open(new Intent(Settings.ACTION_WIFI_SETTINGS)));
         btnSettings.setOnClickListener(v -> toggleControlPanel());
@@ -355,8 +271,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         btnSettings.setOnKeyListener(pillKeys);
 
 
-        ConnectivityManager cm = getSystemService(ConnectivityManager.class);
-        if (cm != null) cm.registerDefaultNetworkCallback(networkCallback);
+        statusBar.start();
         IntentFilter packages = new IntentFilter();
         packages.addAction(Intent.ACTION_PACKAGE_ADDED);
         packages.addAction(Intent.ACTION_PACKAGE_REMOVED);
@@ -378,7 +293,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // re-assert it (and verify via AccessibilityManager) every time Home comes back.
         A11yRebinder.ensureBound(this);
         ScreensaverBacklight.restore(this);
-        updateArtworkTarget();
+        detailsController.update();
         artworkView.setBackdropBlurred(false);
         homeResumed = true;
         startupCover.animate().cancel();
@@ -387,19 +302,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         handler.removeCallbacks(startupCoverTimeout);
         handler.postDelayed(startupCoverTimeout, STARTUP_ARTWORK_GRACE_MS);
         foreground = new java.lang.ref.WeakReference<>(this);
-        drawerScrollGeneration++;
-        browsingApps = false;
+        dockScroll.onHomeResume();
         // Start networking while package illustrations are being loaded, without delaying first draw.
-        artworkSlideshow.resume(hasInternet());
-        watchAudioPlayback();
+        artworkSlideshow.resume(statusBar.hasInternet());
+        statusBar.resumeAudio();
         // The system may have trimmed the dock blur while Home was hidden; recapture once visible.
         handler.postDelayed(() -> { if (dockDecoration != null) dockDecoration.refreshIfNeeded(); }, 500);
         handler.postDelayed(() -> { if (dockDecoration != null) dockDecoration.refreshIfNeeded(); }, 2000);
         // Read these before the reload applies: rebinding can move focus to the first tile and overwrite them.
         final String returnKey = lastFocusedKey;
         final int returnSlot = lastFocused;
-        updateWifiLabel();
-        handler.postDelayed(minuteTick, MINUTE_MS);
+        statusBar.resumeWifi();
 
         // The package query runs off the UI thread; refocus once the list is applied. Always
         // refocus: after the reload the view that holds focus may no longer show the app it had.
@@ -448,15 +361,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         homeResumed = false;
         if (foreground.get() == this) foreground.clear();
         dismissInputs();
-        drawerScrollGeneration++;
+        dockScroll.onHomePause();
         if (controlPanel != null) controlPanel.dismiss();
-        if (settingsMenu != null) settingsMenu.dismiss();
         handler.removeCallbacks(startupCoverTimeout);
         artworkSlideshow.pause();
         adapter.cancelPendingReload();
-        clearTrailerFocus();
-        cancelTrailerLookup();
-        handler.removeCallbacks(minuteTick);
+        trailerController.pause();
+        statusBar.pauseWifi();
     }
 
     @Override
@@ -469,17 +380,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     @Override
     protected void onDestroy() {
-        stopWatchingAudioPlayback();
+        statusBar.close();
         super.onDestroy();
         adapter.shutdown();
-        clearTrailerFocus();
-        cancelTrailerLookup();
-        trailerWorker.shutdownNow();
+        trailerController.close();
         artworkSlideshow.close();
         artworkView.close();
         unregisterReceiver(packagesChanged);
-        ConnectivityManager cm = getSystemService(ConnectivityManager.class);
-        if (cm != null) cm.unregisterNetworkCallback(networkCallback);
     }
 
     @Override
@@ -492,205 +399,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             dismissInputs();
             return;
         }
-        if (artworkTarget.hasFocus() && (trailerSurfaceActive || trailerPlaying || trailerUiHidden)) {
-            finishTrailer(trailerGeneration);
+        if (artworkTarget.hasFocus() && trailerController.isActiveOrHidden()) {
+            trailerController.finishVisible();
             return;
         }
         if (artworkTarget.hasFocus()) focusTile(Math.min(lastFocused, COLUMNS - 1));
-    }
-
-    private void beginTrailerFocus() {
-        clearTrailerFocus();
-        // The focus may have been retained across an activity return, so do not rely only on the
-        // focus-change listener to freeze the slideshow timer.
-        artworkSlideshow.setHeld(true);
-        int generation = trailerGeneration;
-        ArtworkPolicy.Item selected = artworkView.currentItem();
-        trailerAttempted = false;
-        trailerDelayElapsed = false;
-        trailerPlayerReady = false;
-        trailerPlayRequested = false;
-        if (selected == null || trailerClient == null || !trailerClient.isConfigured()
-                || !ArtworkPolicy.hasDetail(selected)) return;
-        String itemKey = trailerItemKey(selected);
-        trailerLookupDone = completedTrailerLookups.contains(itemKey);
-        pendingTrailerKey = trailerKeyCache.get(itemKey);
-        handler.postDelayed(trailerDelay, 5_000L);
-        prepareTrailerLookup(selected);
-        maybeStartTrailer(generation);
-    }
-
-    private void maybeStartTrailer(int generation) {
-        if (generation != trailerGeneration || !artworkTarget.hasFocus() || !trailerLookupDone) return;
-        if (!trailerSurfaceActive) {
-            if (trailerAttempted || pendingTrailerKey == null || pendingTrailerKey.isEmpty()) return;
-            trailerAttempted = true;
-            // The WebView and YouTube player warm up behind the still image; playback remains
-            // paused until the five-second dwell has elapsed.
-            artworkSlideshow.setHeld(true);
-            trailerSurfaceActive = true;
-            trailerPlaying = false;
-            artworkView.prepareTrailer(pendingTrailerKey, new TrailerWebView.Listener() {
-                @Override public void onReady() {
-                    if (generation != trailerGeneration || !artworkTarget.hasFocus()) return;
-                    trailerPlayerReady = true;
-                    maybeStartTrailer(generation);
-                }
-
-            @Override public void onPlaying() {
-                if (generation != trailerGeneration || !artworkTarget.hasFocus()) return;
-                artworkSlideshow.setHeld(true);
-                trailerPlaying = true;
-                handler.removeCallbacks(trailerStartTimeout);
-                // Let YouTube's transient play overlay disappear while the video surface is
-                // still hidden. The player keeps running, so this does not change the 5s start.
-                handler.postDelayed(() -> {
-                    if (generation == trailerGeneration && trailerPlaying && artworkTarget.hasFocus()) {
-                        artworkView.revealTrailer();
-                    }
-                }, 900L);
-                handler.postDelayed(trailerHideInfo, 4_000L);
-            }
-
-            @Override public void onEnded() {
-                if (generation == trailerGeneration) finishTrailer(generation);
-            }
-
-            @Override public void onUnavailable(String reason) {
-                if (generation == trailerGeneration) finishTrailer(generation);
-            }
-            });
-        }
-        if (trailerDelayElapsed && trailerPlayerReady && !trailerPlayRequested) {
-            trailerPlayRequested = true;
-            artworkView.startTrailer();
-            handler.postDelayed(trailerStartTimeout, 15_000L);
-        }
-    }
-
-    private String trailerItemKey(ArtworkPolicy.Item item) {
-        return item.type + ":" + item.id;
-    }
-
-    private void prepareTrailerLookup(ArtworkPolicy.Item item) {
-        if (item == null || trailerClient == null || !trailerClient.isConfigured()
-                || !ArtworkPolicy.hasDetail(item)) return;
-        String key = trailerItemKey(item);
-        if (completedTrailerLookups.contains(key)) {
-            if (artworkView.currentItem() == item) {
-                trailerLookupDone = true;
-                pendingTrailerKey = trailerKeyCache.get(key);
-                if (artworkTarget.hasFocus()) maybeStartTrailer(trailerGeneration);
-            }
-            return;
-        }
-        if (item == trailerLookupItem && trailerLookup != null) return;
-
-        // The lookup is a background warm-up: it is not cancelled when the carousel moves to
-        // the next title, because the answer is kept for the next visit of that title. The
-        // request used to be interrupted whenever a slide changed during it, and the trailer
-        // never started. The worker is single-threaded: an interruption would also poison the
-        // next request, whose socket would die with the flag still set.
-        trailerLookupItem = item;
-        trailerLookupDone = false;
-        pendingTrailerKey = null;
-        int lookupGeneration = ++trailerLookupGeneration;
-        trailerLookup = trailerWorker.submit(() -> {
-            // A previous task may have left the thread interrupted: the flag is cleared, or
-            // every socket read of this one would fail.
-            Thread.interrupted();
-            String result = null;
-            try { result = trailerClient.findTrailerKey(item); }
-            catch (Exception error) { android.util.Log.w("Trailer", "Trailer lookup failed", error); }
-            final String trailerKey = result;
-            handler.post(() -> {
-                // The answer is always kept: the title comes back on the carousel, and its
-                // trailer is then known at once.
-                trailerKeyCache.put(key, trailerKey);
-                completedTrailerLookups.add(key);
-                if (lookupGeneration != trailerLookupGeneration) return;
-                trailerLookup = null;
-                trailerLookupItem = null;
-                if (artworkView.currentItem() != item) return;
-                trailerLookupDone = true;
-                pendingTrailerKey = trailerKey;
-                if (artworkTarget.hasFocus()) maybeStartTrailer(trailerGeneration);
-            });
-        });
-    }
-
-    private void hideTrailerDetails(int generation) {
-        if (generation != trailerGeneration || !trailerPlaying || !artworkTarget.hasFocus()) return;
-        trailerUiHidden = true;
-        // The trailer takes the screen: the genres, the summary, the title and the dock all
-        // fade out together, and come back when the trailer ends.
-        artworkTarget.animate().cancel();
-        artworkTarget.animate().alpha(0f).setDuration(400L).start();
-        artworkView.setTopTitleVisible(false, 400L);
-        animateHomeChrome(false, 400L);
-    }
-
-    private void finishTrailer(int generation) {
-        if (generation != trailerGeneration || !trailerSurfaceActive) return;
-        handler.removeCallbacks(trailerStartTimeout);
-        handler.removeCallbacks(trailerHideInfo);
-        trailerSurfaceActive = false;
-        trailerPlaying = false;
-        trailerUiHidden = false;
-        // The details block comes back with the title and the dock.
-        artworkTarget.animate().cancel();
-        artworkTarget.setAlpha(0f);
-        artworkTarget.animate().alpha(1f).setDuration(350L).start();
-        artworkView.setTopTitleVisible(true, 350L);
-        animateHomeChrome(true, 350L);
-        artworkView.fadeOutTrailer(null);
-    }
-
-    private void animateHomeChrome(boolean visible, long duration) {
-        View topButtons = findViewById(R.id.topButtons);
-        animateAlpha(topButtons, visible, duration);
-        animateAlpha(grid, visible, duration);
-    }
-
-    private void animateAlpha(View view, boolean visible, long duration) {
-        if (view == null) return;
-        view.animate().cancel();
-        if (visible) view.setAlpha(0f);
-        view.animate().alpha(visible ? 1f : 0f).setDuration(duration).start();
-    }
-
-    private void clearTrailerFocus() {
-        boolean restoreChrome = trailerUiHidden;
-        trailerGeneration++;
-        handler.removeCallbacks(trailerDelay);
-        handler.removeCallbacks(trailerHideInfo);
-        handler.removeCallbacks(trailerStartTimeout);
-        trailerSurfaceActive = false;
-        trailerPlaying = false;
-        trailerUiHidden = false;
-        trailerAttempted = false;
-        trailerDelayElapsed = false;
-        trailerPlayerReady = false;
-        trailerPlayRequested = false;
-        if (artworkTarget != null) {
-            artworkTarget.animate().cancel();
-            artworkTarget.setAlpha(1f);
-        }
-        if (artworkView != null) {
-            artworkView.stopTrailer();
-            artworkView.setTopTitleVisible(true, 0L);
-        }
-        if (restoreChrome) animateHomeChrome(true, 350L);
-    }
-
-    private void cancelTrailerLookup() {
-        trailerLookupGeneration++;
-        if (trailerLookup != null) {
-            trailerLookup.cancel(true);
-            trailerLookup = null;
-        }
-        trailerLookupItem = null;
-        if (trailerClient != null) trailerClient.cancel();
     }
 
     @Override
@@ -721,190 +434,29 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         artworkView.setBackdropBlurred(position >= COLUMNS);
         if (pendingArtworkFocus != RecyclerView.NO_POSITION && pendingArtworkFocus != position)
             pendingArtworkFocus = RecyclerView.NO_POSITION;
-        int verticalDirection = position == pendingVerticalTarget ? pendingVerticalDirection : 0;
-        if (position == pendingVerticalTarget) {
-            pendingVerticalTarget = RecyclerView.NO_POSITION;
-            pendingVerticalDirection = 0;
-        }
         lastFocused = position;
         lastFocusedKey = adapter.keyAt(position);
-        // Tile rect in root coordinates, using layout positions (ignores the scale animation).
-        Rect r = new Rect(0, 0, card.getWidth(), card.getHeight());
-        root.offsetDescendantRectToMyCoords(card, r);
-        View item = (View) card.getParent();
-        if (position < COLUMNS) {
-            gridScrolledIntoApps = false;
-            setBrowsingApps(false);
-            // Dock: park it at the bottom of the screen.
-            int decoratedTop = item.getTop() - (int) (6 * density);
-            int dy = decoratedTop - grid.getPaddingTop();
-            scrollDock(false);
-        } else {
-            setBrowsingApps(true);
-            scrollTileIntoView(card, verticalDirection);
-        }
+        dockScroll.onTileFocused(position, card);
     }
 
     // ---- navigation ------------------------------------------------------------------------------
-
-    private void setBrowsingApps(boolean browsing) {
-        browsingApps = browsing;
-    }
-
-    private void scrollDock(boolean expanded) {
-        int version = ++drawerScrollGeneration;
-        // RecyclerView makes its own focus rectangle request after the focus callback.
-        // Apply our destination afterward so that request cannot cancel the drawer transition.
-        grid.post(() -> {
-            if (version != drawerScrollGeneration || browsingApps != expanded || !homeResumed) return;
-            View first = grid.getLayoutManager().findViewByPosition(0);
-            if (first == null) return;
-            grid.stopScroll();
-            int desired = Math.round(6 * density) + (expanded ? 0 : grid.getPaddingTop());
-            int dy = first.getTop() - desired;
-            if (Math.abs(dy) > 1) grid.smoothScrollBy(0, dy,
-                    new PathInterpolator(.22f, 1f, .36f, 1f), 320);
-        });
-    }
-
-    private void scrollTileIntoView(View card, int verticalDirection) {
-        int version=++drawerScrollGeneration;
-        grid.post(()->{
-            if(version!=drawerScrollGeneration || !browsingApps || !homeResumed || !card.hasFocus())return;
-            grid.stopScroll();
-            int dy;
-            if (verticalDirection < 0 && gridScrolledIntoApps && grid.canScrollVertically(-1)) {
-                // Reverse the downward grid movement one full row at a time as focus moves up.
-                dy = -getResources().getDimensionPixelSize(R.dimen.tile_row_height);
-            } else {
-                View item=(View)card.getParent();
-                float pad=card.getHeight()*(AppAdapter.FOCUS_SCALE-1f)/2f;
-                float top=item.getTop()+card.getTop()-pad;
-                float bottom=item.getTop()+card.getTop()+card.getHeight()+pad;
-                int viewportTop=Math.round(6*density);
-                int viewportBottom=grid.getHeight()-grid.getPaddingBottom();
-                dy=bottom>viewportBottom?Math.round(bottom-viewportBottom)
-                        :top<viewportTop?Math.round(top-viewportTop):0;
-            }
-            if (dy > 1) gridScrolledIntoApps = true;
-            if(Math.abs(dy)>1)grid.smoothScrollBy(0,dy,new PathInterpolator(.22f,1f,.36f,1f),260);
-        });
-    }
 
     private boolean focusArtwork() {
         return ArtworkPolicy.hasDetail(artworkView.currentItem()) && artworkTarget.requestFocus();
     }
 
-    /**
-     * The dock slides out through the bottom of the screen when the slider takes the focus,
-     * exactly like the grid scrolling up to the top row. The grid is parked at its first
-     * pixel, so the movement is a translation rather than a scroll: it goes far enough to
-     * put the whole dock below the edge of the screen.
-     */
-    private void hideDockForArtwork() {
-        if (browsingApps || !homeResumed) return;
-        View first = grid.getLayoutManager() == null ? null
-                : grid.getLayoutManager().findViewByPosition(0);
-        if (first == null) return;
-        Rect bounds = new Rect(0, 0, first.getWidth(), first.getHeight());
-        grid.offsetDescendantRectToMyCoords(first, bounds);
-        // The dock goes below the bottom edge of the screen. The row is measured before the
-        // focused tile grows, so a margin covers the larger card and its shadow.
-        float distance = root.getHeight() - bounds.bottom + Math.round(48 * density);
-        if (distance <= grid.getTranslationY()) return;
-        slideDock(distance);
-    }
-
-    /** The dock comes back as soon as the slider gives the focus back. */
-    private void showDock() {
-        if (grid.getTranslationY() == 0f) return;
-        slideDock(0f);
-    }
-
-    /** Moves the grid down (or back up) with the same movement as the grid navigation. */
-    private void slideDock(float distance) {
-        if (dockSlide != null) dockSlide.cancel();
-        dockSlide = ObjectAnimator.ofFloat(grid, View.TRANSLATION_Y,
-                grid.getTranslationY(), distance);
-        dockSlide.setDuration(320);
-        dockSlide.setInterpolator(new PathInterpolator(.22f, 1f, .36f, 1f));
-        dockSlide.start();
-    }
-
-    private void updateArtworkTarget() {
-        boolean hadFocus = artworkTarget.hasFocus();
-        ArtworkPolicy.Item item = artworkView.currentItem();
-        boolean available = ArtworkPolicy.hasDetail(item);
-        boolean controlsVisible = artworkView.controlsVisible();
-        View details = findViewById(R.id.artworkDetails);
-        long frameRevision = artworkView.frameRevision();
-        boolean newFrame = frameRevision != detailsFrameRevision;
-        if (newFrame) {
-            detailsFrameRevision = frameRevision;
-            details.animate().cancel();
-            details.setAlpha(0f);
-            // Same tempo as the artwork and the logo/title: one single slide gesture. The fade
-            // runs even when the control panel is open, so the block is never left transparent.
-            details.animate().alpha(1f)
-                    .setDuration(ArtworkBackdropView.SLIDE_TRANSITION_MS).start();
-            // Resolve trailer metadata as soon as this film or series is displayed. If selected,
-            // the player can then warm up during the five-second dwell instead of starting cold.
-            if (available) prepareTrailerLookup(item);
-            if (hadFocus) beginTrailerFocus();
-        } else if (details.getAlpha() < 1f) {
-            // The block was left transparent by an interrupted fade: restore it.
-            details.animate().cancel();
-            details.animate().alpha(1f).setDuration(ArtworkBackdropView.SLIDE_TRANSITION_MS).start();
-        }
-        // The block follows the focus and the control panel, so the summary comes back as soon
-        // as the artwork is selected again.
-        artworkDetails.setVisibility(hadFocus && !controlsVisible ? View.VISIBLE : View.INVISIBLE);
-        artworkTarget.setVisibility(available ? (controlsVisible ? View.INVISIBLE : View.VISIBLE) : View.GONE);
-        artworkTarget.setFocusable(available && !controlsVisible);
-        if (controlsVisible) details.setVisibility(View.INVISIBLE);
-        if (available) artworkTarget.setContentDescription(item.title);
-        else if (hadFocus && homeResumed && !controlsVisible) focusTile(Math.min(lastFocused, COLUMNS - 1));
-        if (available) {
-            TextView genres = findViewById(R.id.artworkGenres);
-            genres.setText(("series".equals(item.type) ? getString(R.string.series) : getString(R.string.movie))
-                    + (item.genres.isEmpty() ? "" : " · " + item.genres));
-            TextView description = findViewById(R.id.artworkDescription);
-            boolean newDescription = !description.getText().toString().equals(item.description);
-            description.setText(item.description);
-            boolean hideUntilLocalized = artworkView.isDescriptionPending(item);
-            description.setVisibility(item.description.isEmpty() || hideUntilLocalized ? View.GONE : View.VISIBLE);
-            View summary = findViewById(R.id.summaryScroll);
-            summary.setVisibility(item.description.isEmpty() || hideUntilLocalized ? View.GONE : View.VISIBLE);
-            if (newDescription) summary.scrollTo(0, 0);
-            placeDetailsBlock(item, genres, summary);
-            if (pendingArtworkFocus != RecyclerView.NO_POSITION) {
-                int requestedFrom = pendingArtworkFocus;
-                artworkTarget.post(() -> {
-                    if (pendingArtworkFocus != requestedFrom) return;
-                    View focused = getCurrentFocus();
-                    if (focused == null || focused.getId() != R.id.card || lastFocused != requestedFrom) {
-                        pendingArtworkFocus = RecyclerView.NO_POSITION;
-                        return;
-                    }
-                    pendingArtworkFocus = RecyclerView.NO_POSITION;
-                    focusArtwork();
-                });
+    private void restorePendingArtworkFocus() {
+        if (pendingArtworkFocus == RecyclerView.NO_POSITION) return;
+        int requestedFrom = pendingArtworkFocus;
+        artworkTarget.post(() -> {
+            if (pendingArtworkFocus != requestedFrom) return;
+            View focused = getCurrentFocus();
+            if (focused == null || focused.getId() != R.id.card || lastFocused != requestedFrom) {
+                pendingArtworkFocus = RecyclerView.NO_POSITION;
+                return;
             }
-        }
-    }
-
-    /**
-     * Puts the details block below the title of the artwork. The title is hidden while the
-     * backdrop is blurred, so the block is placed again when the slider takes the focus.
-     */
-    private void placeDetailsBlock(ArtworkPolicy.Item item, View genres, View summary) {
-        artworkView.post(() -> {
-            if (artworkView.currentItem() != item) return;
-            FrameLayout.LayoutParams box = (FrameLayout.LayoutParams) artworkTarget.getLayoutParams();
-            box.topMargin = artworkView.titleBottom() + Math.round(14 * density);
-            artworkTarget.setLayoutParams(box);
-            ((SummaryScrollView) summary).setMaximumHeight((int) (root.getHeight() * .82f)
-                    - box.topMargin - genres.getMeasuredHeight() - Math.round(56 * density));
+            pendingArtworkFocus = RecyclerView.NO_POSITION;
+            focusArtwork();
         });
     }
 
@@ -933,8 +485,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (position >= lastRowStart) return true;     // already on the last row: stay put
             target = Math.min(position + COLUMNS, count - 1);
         }
-        pendingVerticalTarget = target;
-        pendingVerticalDirection = keyCode == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1;
+        dockScroll.expectVertical(target, keyCode == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1);
         focusTile(target);
         return true;
     }
@@ -957,8 +508,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (rowStart >= COLUMNS) {
                 int target = rowStart - 1;
                 // This wrap also moves focus up one row, so reverse the grid by one row too.
-                pendingVerticalTarget = target;
-                pendingVerticalDirection = -1;
+                dockScroll.expectVertical(target, -1);
                 focusTile(target);
             }
             return true;
@@ -1071,94 +621,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     // ---- top bar ---------------------------------------------------------------------------------
 
-    private boolean hasInternet() {
-        ConnectivityManager manager = getSystemService(ConnectivityManager.class);
-        Network network = manager == null ? null : manager.getActiveNetwork();
-        NetworkCapabilities capabilities = network == null ? null : manager.getNetworkCapabilities(network);
-        return capabilities != null
-                && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
-    }
-
-    /**
-     * The status bar tells whether something is playing in the background: the equalizer
-     * appears next to the clock when another application (a music service, a video call)
-     * is using the speakers. It is information only: it is not focusable.
-     *
-     * The watcher stays registered while the launcher is paused: the control centre is an
-     * overlay drawn over the status bar, so the indicator must still follow the sound.
-     */
-    private void watchAudioPlayback() {
-        if (audioManager == null) audioManager = getSystemService(AudioManager.class);
-        if (audioManager == null) return;
-        if (!audioCallbackRegistered) {
-            audioManager.registerAudioPlaybackCallback(audioCallback, handler);
-            audioCallbackRegistered = true;
-        }
-        updateAudioIndicator(audioManager.getActivePlaybackConfigurations());
-    }
-
-    private void stopWatchingAudioPlayback() {
-        if (!audioCallbackRegistered || audioManager == null) return;
-        audioManager.unregisterAudioPlaybackCallback(audioCallback);
-        audioCallbackRegistered = false;
-    }
-
-    private void updateAudioIndicator(List<AudioPlaybackConfiguration> configurations) {
-        if (audioIndicator == null) return;
-        boolean playing = false;
-        if (configurations != null) {
-            for (AudioPlaybackConfiguration configuration : configurations) {
-                if (configuration == null) continue;
-                AudioAttributes attributes = configuration.getAudioAttributes();
-                int usage = attributes == null ? AudioAttributes.USAGE_UNKNOWN : attributes.getUsage();
-                if (usage == AudioAttributes.USAGE_MEDIA || usage == AudioAttributes.USAGE_GAME
-                        || usage == AudioAttributes.USAGE_UNKNOWN) {
-                    playing = true;
-                    break;
-                }
-            }
-        }
-        // The trailer of the launcher is not background sound.
-        if (trailerPlaying || trailerSurfaceActive) playing = false;
-        audioIndicator.setVisibility(playing ? View.VISIBLE : View.GONE);
-    }
-
-    private void refreshArtworkConnectivity() {
-        if (artworkSlideshow != null) artworkSlideshow.setOnline(hasInternet());
-    }
-
-    /** Shows the Wi-Fi network name on the button when we can read it, otherwise the connection type. */
-    private void updateWifiLabel() {
-        String text = getString(R.string.wifi);
-        boolean canReadSsid = Build.VERSION.SDK_INT < 29
-                || checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
-        try {
-            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
-            Network net = cm != null ? cm.getActiveNetwork() : null;
-            NetworkCapabilities caps = net != null ? cm.getNetworkCapabilities(net) : null;
-            if (caps == null) {
-                text = getString(R.string.offline);
-            } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) {
-                text = getString(R.string.ethernet);
-            } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
-                WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
-                WifiInfo info = canReadSsid && wm != null ? wm.getConnectionInfo() : null;
-                String ssid = info != null ? info.getSSID() : null;
-                if (ssid != null) {
-                    ssid = ssid.replace("\"", "").trim();
-                    if (!ssid.isEmpty() && !ssid.contains("unknown") && !ssid.equals("0x")) text = ssid;
-                } else if (!canReadSsid && !wifiPermissionToastShown) {
-                    wifiPermissionToastShown = true;
-                    Toast.makeText(this, R.string.wifi_permission_needed, Toast.LENGTH_LONG).show();
-                }
-            }
-        } catch (Exception ignored) {
-        }
-        btnWifi.setContentDescription(getString(R.string.wifi) + ": " + text);
-        btnWifi.setTooltipText(text);
-    }
-
     private void open(Intent i) {
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
@@ -1201,9 +663,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 String pkg = adapter.pkgAt(lastFocused);
                 if (pkg != null) AppAdapter.openDetails(this, pkg);
             };
-            actions[ControlPanel.HOME] = () -> focusTile(Math.min(lastFocused, COLUMNS - 1));
-            String network = btnWifi.getTooltipText() == null ? "" : btnWifi.getTooltipText().toString();
-            if (network.equals(getString(R.string.wifi))) network = hasInternet() ? getString(R.string.connected) : "";
+            String network = statusBar.networkName();
+            if (network.equals(getString(R.string.wifi))) network = statusBar.hasInternet() ? getString(R.string.connected) : "";
             controlPanel = new ControlPanel(this, findViewById(R.id.btnSettings), actions, network,
                     dockDecoration.sharedGlass());
             controlPanel.setOnClosed(() -> {
@@ -1239,22 +700,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             button.setBackground(focused ? controlButtonMaterial : null);
             if (icon != null) icon.setColorFilter(Color.WHITE);
         }
-    }
-
-    private void showSettingsMenu() {
-        if (settingsMenu != null) settingsMenu.dismiss();
-        Runnable[] actions = {
-                () -> openTvSettings(".partnercustomizer.picture.PictureActivity"),
-                () -> open(new Intent(Settings.ACTION_SOUND_SETTINGS)),
-                () -> openTvSettings(".device.display.daydream.DaydreamActivity"),
-                () -> open(new Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS)),
-                () -> open(new Intent(Settings.ACTION_WIFI_SETTINGS)),
-                () -> openTvSettings(".accessories.AddAccessoryActivity"),
-                () -> openTvSettings(".system.CaptionSetupActivity"),
-                () -> open(new Intent(Settings.ACTION_SETTINGS))
-        };
-        settingsMenu = new SettingsMenu(this, findViewById(R.id.btnSettings), actions);
-        settingsMenu.show(root);
     }
 
     private void openTvSettings(String activity) {

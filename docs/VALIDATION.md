@@ -1,6 +1,6 @@
-# Validation manuelle de la version 1.1
+# Validation manuelle de la version 1.2
 
-La référence fonctionnelle est le commit `20d1c7b`. La version 1.1 doit conserver le même affichage et les mêmes comportements sur la Xiaomi de référence. Aucun test automatisé ne pilote la TV : cette checklist est validée visuellement, à données réseau comparables.
+La référence fonctionnelle est le commit `20d1c7b`. La version 1.2 doit conserver le même affichage et les mêmes comportements sur la Xiaomi de référence. Aucun test automatisé ne pilote la TV : cette checklist est validée visuellement, à données réseau comparables.
 
 ## Démarrage et accueil
 
@@ -40,4 +40,4 @@ La référence fonctionnelle est le commit `20d1c7b`. La version 1.1 doit conser
 
 ## Mesures facultatives
 
-Comparer `dumpsys meminfo com.tvdroid17` et `dumpsys gfxinfo com.tvdroid17` à la référence, sans capture d’écran. Toute différence visuelle ou fonctionnelle bloque la publication de la 1.1.
+Comparer `dumpsys meminfo com.tvdroid17` et `dumpsys gfxinfo com.tvdroid17` à la référence, sans capture d’écran. Toute différence visuelle ou fonctionnelle bloque la publication de la 1.2.

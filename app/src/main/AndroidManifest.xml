@@ -6,13 +6,16 @@
 
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.wifi" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Public Cinemeta metadata/artwork only; no downloads are saved. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- Granted over ADB; used only to lower and restore the TV's MediaTek backlight setting. -->
-    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
     <!-- Wi-Fi network name: location on Android <= 12, NEARBY_WIFI_DEVICES on Android 13+.
          Both are granted over adb at install time. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"
@@ -45,7 +48,8 @@
         android:icon="@mipmap/ic_launcher"
         android:banner="@drawable/banner"
         android:theme="@style/Theme.TvHome"
-        android:allowBackup="false">
+        android:allowBackup="false"
+        android:supportsRtl="false">
 
         <activity
             android:name=".MainActivity"

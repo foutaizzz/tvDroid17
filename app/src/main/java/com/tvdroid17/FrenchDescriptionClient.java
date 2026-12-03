@@ -6,35 +6,29 @@ import android.content.SharedPreferences;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 
 /** Optional French plot summaries from TMDB; Cinemeta remains the catalog and fallback source. */
 final class FrenchDescriptionClient {
     private static final String BASE = "https://api.themoviedb.org/3";
     private static final long FOUND_TTL = 30L * 24 * 60 * 60 * 1000;
     private static final long MISSING_TTL = 7L * 24 * 60 * 60 * 1000;
-    private static final int MAX_RESPONSE = 512 * 1024;
 
     private final TokenStore tokens;
+    private final TmdbHttpClient http;
     private final SharedPreferences cache;
-    private volatile HttpURLConnection activeConnection;
 
     FrenchDescriptionClient(Context context) {
         tokens = new TokenStore(context);
+        http = new TmdbHttpClient(tokens::token);
         cache = context.getApplicationContext().getSharedPreferences("french_descriptions", Context.MODE_PRIVATE);
     }
 
     boolean isConfigured() { return tokens.isConfigured(); }
 
     void cancel() {
-        HttpURLConnection connection = activeConnection;
-        if (connection != null) connection.disconnect();
+        http.cancel();
     }
 
     String load(ArtworkPolicy.Item item) throws IOException {
@@ -116,59 +110,7 @@ final class FrenchDescriptionClient {
     }
 
     private JSONObject request(String address) throws IOException {
-        // A kept-alive connection may have been closed by the server in the meantime: a
-        // second try opens a fresh one and succeeds.
-        try {
-            return openRequest(address);
-        } catch (IOException failed) {
-            if (Thread.currentThread().isInterrupted()) throw failed;
-            return openRequest(address);
-        }
-    }
-
-    private JSONObject openRequest(String address) throws IOException {
-        HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
-        activeConnection = connection;
-        try {
-            connection.setRequestMethod("GET");
-            connection.setUseCaches(false);
-            connection.setConnectTimeout(4_000);
-            connection.setReadTimeout(6_000);
-            connection.setRequestProperty("Accept", "application/json");
-            connection.setRequestProperty("Authorization", "Bearer " + tokens.token());
-            connection.setRequestProperty("Cache-Control", "no-store");
-            int status = connection.getResponseCode();
-            if (status != HttpURLConnection.HTTP_OK) throw new IOException("TMDB HTTP " + status);
-            if (connection.getContentLengthLong() > MAX_RESPONSE) throw new IOException("TMDB response too large");
-            try (InputStream input = connection.getInputStream(); ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
-                byte[] buffer = new byte[8_192];
-                int count;
-                while ((count = input.read(buffer)) != -1) {
-                    if (bytes.size() + count > MAX_RESPONSE) throw new IOException("TMDB response too large");
-                    bytes.write(buffer, 0, count);
-                }
-                return new JSONObject(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
-            } catch (Exception invalid) {
-                if (invalid instanceof IOException) throw (IOException) invalid;
-                throw new IOException("Invalid TMDB response", invalid);
-            }
-        } finally {
-            connection.disconnect();
-            if (activeConnection == connection) activeConnection = null;
-        }
-    }
-
-    static int parseTmdbId(String body, String type) {
-        try {
-            JSONObject response = new JSONObject(body);
-            JSONArray matches = response.optJSONArray("movie".equals(type) ? "movie_results" : "tv_results");
-            if (matches == null) return -1;
-            for (int n = 0; n < matches.length(); n++) {
-                int id = matches.optJSONObject(n) == null ? -1 : matches.optJSONObject(n).optInt("id", -1);
-                if (id > 0) return id;
-            }
-        } catch (Exception ignored) { }
-        return -1;
+        return http.get(address);
     }
 
     static String parseFrenchOverview(String body, String fallback) {

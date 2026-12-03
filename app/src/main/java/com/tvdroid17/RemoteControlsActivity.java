@@ -59,7 +59,6 @@ public class RemoteControlsActivity extends Activity {
         actions[ControlPanel.CAPTIONS] = () -> open(DeviceSettingsActivity.intent(this, "captions"));
         actions[ControlPanel.SOURCES] = () -> showPanel(true);   // open the inputs panel inside this overlay
         actions[ControlPanel.APPS] = () -> open(new Intent(this, MainActivity.class));
-        actions[ControlPanel.HOME] = () -> open(new Intent(this, MainActivity.class));
         panel = new ControlPanel(this, anchor, actions, "");
         panel.setOnClosed(() -> {
             if (!showingInputs) finish();
