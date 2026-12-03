@@ -37,7 +37,7 @@ Read this file and `README.md` before changing tvDroid 17.
 - Linux/macOS build and device setup: `TV_HOST=<TV-IP> ./build-and-install.sh`.
 - Windows: `build-and-install.ps1 -TvHost <TV-IP>`.
 - JVM test sources are under `app/src/test`; run them with `./gradlew testDebugUnitTest`. The old TV instrumentation suite was intentionally removed: do not add remote-key or visual automation on the reference TV. The user validates visuals manually using `docs/VALIDATION.md`.
-- Keep user-facing docs in French and update README configuration guidance whenever a setting or TV-specific dependency changes.
+- Keep user-facing docs in French and update README configuration guidance whenever a setting or TV-specific dependency changes. Follow `docs/RELEASE.md` for versioned releases; never publish a release or move a tag without the user's explicit request.
 - Versions 1.x are behavior-preserving releases. Do not change layouts, drawing constants, focus paths, animation timings, artwork selection or firmware routing while improving build, tests, documentation or code structure.
 
 ## Rappels de build (ne pas oublier)

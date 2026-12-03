@@ -97,7 +97,7 @@ export TVDROID17_KEYPASS='MOT_DE_PASSE_CLE' # facultatif si identique au précé
 ./sign-release.sh
 ```
 
-Sous PowerShell, utilisez `$env:TVDROID17_STOREPASS`, éventuellement `$env:TVDROID17_KEYPASS`, puis `.\sign-release.ps1`. Les chemins et l’alias peuvent être remplacés avec `TVDROID17_KEYSTORE` et `TVDROID17_KEY_ALIAS`. Le script vérifie la signature et produit `app/build/outputs/apk/release/tvDroid17-v1.3.apk` ; il ne publie rien et ne contacte pas la TV.
+Sous PowerShell, utilisez `$env:TVDROID17_STOREPASS`, éventuellement `$env:TVDROID17_KEYPASS`, puis `.\sign-release.ps1`. Les chemins et l’alias peuvent être remplacés avec `TVDROID17_KEYSTORE` et `TVDROID17_KEY_ALIAS`. Le script vérifie la signature et produit `app/build/outputs/apk/release/tvDroid17-v1.3.apk` ; il ne publie rien et ne contacte pas la TV. Pour le tag, la Release GitHub et les contrôles associés, suivez [`docs/RELEASE.md`](docs/RELEASE.md).
 
 ## Personnaliser pour sa TV
 
