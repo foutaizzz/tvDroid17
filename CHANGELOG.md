@@ -1,5 +1,21 @@
 # Changements
 
+## tvDroid 17 — 1.5
+
+Correction de cycle de vie, sans changement visuel ou fonctionnel attendu.
+
+- Le pool de cinq threads des tendances TMDB est arrêté avec le diaporama lorsque l’activité est détruite, évitant son accumulation après une recréation du launcher sous pression mémoire.
+- Une simple pause continue d’annuler les requêtes sans détruire le pool : la reprise reste identique.
+- La destruction de la barre d’état retire aussi explicitement le rafraîchissement Wi-Fi différé.
+
+## tvDroid 17 — 1.4
+
+Maintenance de compatibilité et de déploiement, sans changement visuel sur la TV de référence.
+
+- Lecture du SSID : utilisation de `NEARBY_WIFI_DEVICES` sur Android 13 et supérieur, en conservant `ACCESS_FINE_LOCATION` d’Android 10 à 12.
+- Les scripts copient le jeton TMDB avant le premier démarrage du launcher, pour que les fonctions TMDB soient disponibles immédiatement après une nouvelle installation.
+- Test JVM ajouté pour le choix de la permission Wi-Fi selon la version Android.
+
 ## tvDroid 17 — 1.3
 
 Robustesse et maintenabilité, sans changement fonctionnel ni visuel attendu.

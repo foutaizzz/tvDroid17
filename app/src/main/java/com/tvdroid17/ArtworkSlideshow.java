@@ -85,6 +85,7 @@ final class ArtworkSlideshow {
 
     void close() {
         pause();
+        trending.close();
         worker.shutdownNow();
         descriptionWorker.shutdownNow();
     }

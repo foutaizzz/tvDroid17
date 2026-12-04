@@ -74,8 +74,6 @@ if ($DisableStockLauncher) {
 } else {
     Write-Host 'Stock launcher left enabled (use -DisableStockLauncher to disable it explicitly).'
 }
-& $adb shell am start -n com.tvdroid17/.MainActivity
-
 # The TMDB read token is not compiled into the APK: it is copied onto the television, where the
 # launcher reads it at startup. Keep it outside the project, in ~\.config\tvdroid17\tmdb-token.
 # The legacy ~\.config\tvhome\tmdb-token is still read when the new one is absent.
@@ -95,4 +93,6 @@ if ($token) {
 } else {
     Write-Host "No TMDB token in $tokenFile : trailers and French summaries will stay off."
 }
+# Start after the optional token copy so the first catalogue load can already use TMDB.
+& $adb shell am start -n com.tvdroid17/.MainActivity
 Write-Host 'Installed and selected com.tvdroid17 as the Home app.'
