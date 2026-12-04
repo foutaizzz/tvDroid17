@@ -116,6 +116,7 @@ final class StatusBarController {
     }
 
     void close() {
+        pauseWifi();
         if (audioCallbackRegistered && audioManager != null) {
             audioManager.unregisterAudioPlaybackCallback(audioCallback);
             audioCallbackRegistered = false;
@@ -146,12 +147,19 @@ final class StatusBarController {
         audioIndicator.setVisibility(playing ? View.VISIBLE : View.GONE);
     }
 
+    /** Runtime permission required to read the SSID on this Android version, or null before API 29. */
+    static String ssidPermission(int sdkInt) {
+        if (sdkInt < 29) return null;
+        return sdkInt >= 33 ? Manifest.permission.NEARBY_WIFI_DEVICES
+                : Manifest.permission.ACCESS_FINE_LOCATION;
+    }
+
     /** Shows the Wi-Fi network name when available, otherwise the connection type. */
     private void updateWifiLabel() {
         String text = activity.getString(R.string.wifi);
-        boolean canReadSsid = Build.VERSION.SDK_INT < 29
-                || activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
-                == PackageManager.PERMISSION_GRANTED;
+        String permission = ssidPermission(Build.VERSION.SDK_INT);
+        boolean canReadSsid = permission == null
+                || activity.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
         try {
             ConnectivityManager manager = (ConnectivityManager) activity.getSystemService(Context.CONNECTIVITY_SERVICE);
             Network network = manager != null ? manager.getActiveNetwork() : null;

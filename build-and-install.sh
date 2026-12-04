@@ -80,8 +80,6 @@ if [ "$DISABLE_STOCK_LAUNCHER" = "1" ]; then
 else
   printf '%s\n' "Stock launcher left enabled (set DISABLE_STOCK_LAUNCHER=1 to disable it explicitly)."
 fi
-tv "am start -n com.tvdroid17/.MainActivity" >/dev/null
-
 # The TMDB read token is not compiled into the APK: it is copied onto the television, where the
 # launcher reads it at startup. Keep it outside the project, in ~/.config/tvdroid17/tmdb-token.
 # The legacy ~/.config/tvhome/tmdb-token is still read when the new one is absent.
@@ -102,4 +100,6 @@ else
   printf '%s\n' "echo '$TOKEN_B64' | base64 -d | run-as com.tvdroid17 sh -c 'cat > files/tmdb-token.txt'" \
     | "$PY" -I tools/tv.py --quiet-batch
 fi
+# Start after the optional token copy so the first catalogue load can already use TMDB.
+tv "am start -n com.tvdroid17/.MainActivity" >/dev/null
 printf '%s\n' "Installed. Press Home on the remote to see it."

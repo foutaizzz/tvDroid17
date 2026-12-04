@@ -48,6 +48,12 @@ final class TrendingClient {
         http.cancel();
     }
 
+    /** Stops the pool permanently when the activity and its slideshow are destroyed. */
+    void close() {
+        cancel();
+        pool.shutdownNow();
+    }
+
     /**
      * The trending titles, in their order. Every title needs its IMDb id: the artwork server
      * and the trailer lookup are keyed by it, and TMDB only gives it on the details of each
