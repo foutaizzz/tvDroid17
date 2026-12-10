@@ -15,11 +15,18 @@ import org.json.JSONObject;
 /** Bounded TMDB JSON requests with one fresh-connection retry and scoped cancellation. */
 final class TmdbHttpClient {
     private static final int MAX_RESPONSE = 512 * 1024;
+    private static final long DEFAULT_DEADLINE_MS = 12_000L;
     private final Supplier<String> token;
+    private final long deadlineMs;
     private final Set<HttpURLConnection> connections = Collections.synchronizedSet(new LinkedHashSet<>());
 
     TmdbHttpClient(Supplier<String> token) {
+        this(token, DEFAULT_DEADLINE_MS);
+    }
+
+    TmdbHttpClient(Supplier<String> token, long deadlineMs) {
         this.token = token;
+        this.deadlineMs = deadlineMs;
     }
 
     JSONObject get(String address) throws IOException {
@@ -42,11 +49,12 @@ final class TmdbHttpClient {
     private JSONObject open(String address) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
         connections.add(connection);
+        long deadline = System.nanoTime() + deadlineMs * 1_000_000L;
         try {
             connection.setRequestMethod("GET");
             connection.setUseCaches(false);
-            connection.setConnectTimeout(4_000);
-            connection.setReadTimeout(6_000);
+            connection.setConnectTimeout(remainingTimeout(deadline, 4_000));
+            connection.setReadTimeout(remainingTimeout(deadline, 6_000));
             connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("Authorization", "Bearer " + token.get());
             connection.setRequestProperty("Cache-Control", "no-store");
@@ -57,8 +65,12 @@ final class TmdbHttpClient {
                     ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
                 byte[] buffer = new byte[8_192];
                 int count;
-                while ((count = input.read(buffer)) != -1) {
+                while (true) {
+                    connection.setReadTimeout(remainingTimeout(deadline, 6_000));
+                    count = input.read(buffer);
+                    if (count == -1) break;
                     if (Thread.currentThread().isInterrupted()) throw new IOException("Cancelled");
+                    if (System.nanoTime() >= deadline) throw new IOException("TMDB response deadline exceeded");
                     if (bytes.size() + count > MAX_RESPONSE) throw new IOException("TMDB response too large");
                     bytes.write(buffer, 0, count);
                 }
@@ -71,5 +83,12 @@ final class TmdbHttpClient {
             connection.disconnect();
             connections.remove(connection);
         }
+    }
+
+    private static int remainingTimeout(long deadline, int maximum) throws IOException {
+        long remaining = deadline - System.nanoTime();
+        if (remaining <= 0) throw new IOException("TMDB response deadline exceeded");
+        long millis = Math.max(1L, (remaining + 999_999L) / 1_000_000L);
+        return (int) Math.min(maximum, millis);
     }
 }

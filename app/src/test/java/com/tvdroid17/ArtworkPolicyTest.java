@@ -52,6 +52,10 @@ public class ArtworkPolicyTest {
         assertEquals("Science-fiction", ArtworkPolicy.frenchGenre("Sci-Fi"));
         assertEquals("Science-fiction", ArtworkPolicy.frenchGenre("Science Fiction"));
         assertEquals("Action", ArtworkPolicy.frenchGenre("Action"));
+        assertEquals("Action et aventure", ArtworkPolicy.frenchGenre("Action & Adventure"));
+        assertEquals("Science-fiction et fantastique", ArtworkPolicy.frenchGenre("Sci-Fi & Fantasy"));
+        assertEquals("Télé-réalité", ArtworkPolicy.frenchGenre("Reality"));
+        assertEquals("Guerre et politique", ArtworkPolicy.frenchGenre("War & Politics"));
         assertEquals("", ArtworkPolicy.frenchGenre(null));
     }
 

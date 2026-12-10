@@ -47,6 +47,12 @@ public class RemoteControlsActivity extends Activity {
         anchor = new View(this); capsule.addView(anchor, new FrameLayout.LayoutParams(1, 1));
         setContentView(root);
         inputsPanel = new InputsPanel(this, anchor, new FrostedControls());
+        inputsPanel.setOnDismiss(() -> {
+            if (showingInputs) {
+                showingInputs = false;
+                finish();
+            }
+        });
         Runnable[] actions = new Runnable[12];
         actions[ControlPanel.POWER] = () -> {
             if (!SourceKeyService.showPowerOptions()) Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
@@ -84,6 +90,8 @@ public class RemoteControlsActivity extends Activity {
             panel.dismiss();
             inputsPanel.show();
         } else {
+            // Programmatic cross-toggle must not be mistaken for a user closing INPUT.
+            showingInputs = false;
             inputsPanel.dismiss();
             panel.show(rootView);
         }

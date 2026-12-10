@@ -58,7 +58,12 @@ Assert-NoAdbError $secureOutput 'WRITE_SECURE_SETTINGS could not be granted; Hom
 # Rebind and verify SET/INPUT before changing Home.
 $a11y = 0
 for ($i = 0; $i -lt 5 -and $a11y -eq 0; $i++) {
-    & $adb shell settings put secure enabled_accessibility_services com.tvdroid17/com.tvdroid17.SourceKeyService
+    $service = 'com.tvdroid17/com.tvdroid17.SourceKeyService'
+    $current = (& $adb shell settings get secure enabled_accessibility_services | Out-String).Trim()
+    $services = @($current -split ':' | ForEach-Object { $_.Trim() } |
+        Where-Object { $_ -and $_ -ne 'null' -and $_ -ne $service })
+    $services += $service
+    & $adb shell settings put secure enabled_accessibility_services ($services -join ':')
     & $adb shell settings put secure accessibility_enabled 1
     Start-Sleep -Seconds 2
     $a11y = (& $adb shell dumpsys accessibility | Select-String -Pattern 'SourceKeyService').Count

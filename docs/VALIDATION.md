@@ -1,11 +1,12 @@
-# Validation manuelle de la version 1.5
+# Validation manuelle de la version 1.6
 
-La référence fonctionnelle est le commit `20d1c7b`. La version 1.5 doit conserver le même affichage et les mêmes comportements sur la Xiaomi de référence. Aucun test automatisé ne pilote la TV : cette checklist est validée visuellement, à données réseau comparables.
+La référence fonctionnelle est le commit `20d1c7b`. La version 1.6 doit conserver le même affichage et les mêmes comportements sur la Xiaomi de référence. Aucun test automatisé ne pilote la TV : cette checklist est validée visuellement, à données réseau comparables.
 
 ## Démarrage et accueil
 
 - Le voile noir reste présent jusqu’au premier artwork complet, puis l’artwork, le logo/titre, le dock et les commandes apparaissent ensemble.
 - Le réseau lent ou indisponible ne laisse pas l’accueil dans un état cassé.
+- Tant qu’aucune frame complète n’est disponible, le voile noir reste affiché, même après dix secondes ; la révélation n’a lieu qu’avec l’artwork, le logo/titre et le chrome prêts.
 - Le Wi-Fi/Ethernet et l’heure sont corrects ; l’égaliseur n’apparaît que pendant une lecture extérieure.
 
 ## Dock et grille
@@ -28,6 +29,8 @@ La référence fonctionnelle est le commit `20d1c7b`. La version 1.5 doit conser
 
 - SET et INPUT ouvrent les bons panneaux sur l’accueil et au-dessus d’une application tierce.
 - Le toggle croisé SET/INPUT reste identique, ainsi que la restauration du focus à la fermeture.
+- Depuis une application tierce, INPUT puis Retour ferme le panneau **et** son overlay : l’application redevient immédiatement active, sans surface transparente résiduelle.
+- Les autres services d’accessibilité déjà activés restent présents après un retour à l’accueil et une réinstallation.
 - Les entrées HDMI/AV, la pastille bleue et le libellé débordant sont inchangés.
 - Le centre de contrôle ouvre les mêmes pages système et internes.
 - Le volume simple et l’appui long conservent leur comportement.
@@ -40,4 +43,4 @@ La référence fonctionnelle est le commit `20d1c7b`. La version 1.5 doit conser
 
 ## Mesures facultatives
 
-Comparer `dumpsys meminfo com.tvdroid17` et `dumpsys gfxinfo com.tvdroid17` à la référence, sans capture d’écran. Toute différence visuelle ou fonctionnelle bloque la publication de la 1.5.
+Comparer `dumpsys meminfo com.tvdroid17` et `dumpsys gfxinfo com.tvdroid17` à la référence, sans capture d’écran. Toute différence visuelle ou fonctionnelle bloque la publication de la 1.6.

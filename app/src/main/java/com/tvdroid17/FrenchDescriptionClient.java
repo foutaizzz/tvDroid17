@@ -36,7 +36,7 @@ final class FrenchDescriptionClient {
                 || item.id == null || !item.id.matches("tt[0-9]+")) return "";
         // Version the cache so earlier empty IMDb-only lookups are retried, and so the entries
         // that held an English summary under a French label are not reused.
-        String key = "v4_" + item.type + "_" + item.id;
+        String key = "v5_" + item.type + "_" + item.id;
         String cached = readCache(key);
         if (cached != null) return cached;
 
@@ -68,9 +68,11 @@ final class FrenchDescriptionClient {
                 if (!french.isEmpty()) return saveCache(key, french);
             } catch (IOException unavailable) {
                 if (Thread.currentThread().isInterrupted()) throw unavailable;
-                // The translation list is unreachable: the fr-FR overview is the best guess.
+                // The best available summary can be shown once, but a network failure must not
+                // become a cached positive or negative translation result.
                 String overview = match.optString("overview", "").trim();
-                if (!overview.isEmpty()) return saveCache(key, overview);
+                if (!overview.isEmpty()) return overview;
+                throw unavailable;
             }
         }
         return saveCache(key, "");
@@ -78,13 +80,8 @@ final class FrenchDescriptionClient {
 
     /** The French summary of a title, by its TMDB identifier. */
     private String frenchOverview(String kind, int tmdbId) throws IOException {
-        try {
-            JSONObject translations = request(BASE + "/" + kind + "/" + tmdbId + "/translations");
-            return parseFrenchOverview(translations.toString(), "");
-        } catch (IOException unavailable) {
-            if (Thread.currentThread().isInterrupted()) throw unavailable;
-            return "";
-        }
+        JSONObject translations = request(BASE + "/" + kind + "/" + tmdbId + "/translations");
+        return parseFrenchOverview(translations.toString(), "");
     }
 
     private String readCache(String key) {
