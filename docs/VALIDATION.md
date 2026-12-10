@@ -1,6 +1,6 @@
-# Validation manuelle de la version 1.6
+# Validation manuelle de la version 1.7
 
-La référence fonctionnelle est le commit `20d1c7b`. La version 1.6 doit conserver le même affichage et les mêmes comportements sur la Xiaomi de référence. Aucun test automatisé ne pilote la TV : cette checklist est validée visuellement, à données réseau comparables.
+La référence fonctionnelle est le commit `20d1c7b`. La version 1.7 doit conserver le même affichage et les mêmes comportements sur la Xiaomi de référence. Aucun test automatisé ne pilote la TV : cette checklist est validée visuellement, à données réseau comparables.
 
 ## Démarrage et accueil
 
@@ -30,6 +30,8 @@ La référence fonctionnelle est le commit `20d1c7b`. La version 1.6 doit conser
 - SET et INPUT ouvrent les bons panneaux sur l’accueil et au-dessus d’une application tierce.
 - Le toggle croisé SET/INPUT reste identique, ainsi que la restauration du focus à la fermeture.
 - Depuis une application tierce, INPUT puis Retour ferme le panneau **et** son overlay : l’application redevient immédiatement active, sans surface transparente résiduelle.
+- Les bascules SET → INPUT et INPUT → SET, rapides ou non, ferment l’ancien panneau avant d’afficher le nouveau : aucune superposition, aucun ancien panneau résiduel et aucun vol de focus.
+- Sur une TV sans entrée disponible, le message « Aucune source trouvée » s’affiche et l’overlay se ferme au lieu de laisser une surface transparente.
 - Les autres services d’accessibilité déjà activés restent présents après un retour à l’accueil et une réinstallation.
 - Les entrées HDMI/AV, la pastille bleue et le libellé débordant sont inchangés.
 - Le centre de contrôle ouvre les mêmes pages système et internes.
@@ -43,4 +45,4 @@ La référence fonctionnelle est le commit `20d1c7b`. La version 1.6 doit conser
 
 ## Mesures facultatives
 
-Comparer `dumpsys meminfo com.tvdroid17` et `dumpsys gfxinfo com.tvdroid17` à la référence, sans capture d’écran. Toute différence visuelle ou fonctionnelle bloque la publication de la 1.6.
+Comparer `dumpsys meminfo com.tvdroid17` et `dumpsys gfxinfo com.tvdroid17` à la référence, sans capture d’écran. Toute différence visuelle ou fonctionnelle bloque la publication de la 1.7.

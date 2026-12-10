@@ -28,23 +28,23 @@ Le keystore et son mot de passe restent dans `~/.config/tvdroid17/`, hors du dé
 ./sign-release.sh
 ```
 
-Le script reconstruit la release, signe l’APK et vérifie la signature. Pour la 1.6, le fichier attendu est :
+Le script reconstruit la release, signe l’APK et vérifie la signature. Pour la 1.7, le fichier attendu est :
 
 ```text
-app/build/outputs/apk/release/tvDroid17-v1.6.apk
+app/build/outputs/apk/release/tvDroid17-v1.7.apk
 ```
 
 Ne pas signer un APK issu d’un autre commit que celui validé sur la TV. En cas de doute, repartir du commit candidat propre et refaire build, signature et vérification.
 
 ## 4. Créer le tag et la Release GitHub
 
-- Créer un **nouveau tag** correspondant exactement à la version, par exemple `v1.6`, sur le commit validé.
+- Créer un **nouveau tag** correspondant exactement à la version, par exemple `v1.7`, sur le commit validé.
 - Ne jamais déplacer `v1.0.0` ni un autre tag déjà publié.
 - Créer une Release GitHub avec :
-  - **Tag** : `v1.6` ;
-  - **Titre** : `tvDroid 17 v1.6` ;
+  - **Tag** : `v1.7` ;
+  - **Titre** : `tvDroid 17 v1.7` ;
   - **Description** : la section correspondante de `CHANGELOG.md` ;
-  - **Asset** : `tvDroid17-v1.6.apk`.
+  - **Asset** : `tvDroid17-v1.7.apk`.
 - Laisser la release en **draft** tant que l’asset et les notes n’ont pas été relus, puis la publier explicitement.
 
 Les versions 1.1 et 1.2 ont servi d’étapes de validation. Il n’est pas nécessaire de créer rétroactivement leurs releases si seule la dernière version stable est proposée au téléchargement.
@@ -55,7 +55,7 @@ Les versions 1.1 et 1.2 ont servi d’étapes de validation. Il n’est pas néc
 - Télécharger l’asset et comparer son SHA-256 avec le fichier local :
 
 ```sh
-sha256sum app/build/outputs/apk/release/tvDroid17-v1.6.apk
+sha256sum app/build/outputs/apk/release/tvDroid17-v1.7.apk
 ```
 
 - Vérifier que les commandes d’installation du README correspondent à cette version.

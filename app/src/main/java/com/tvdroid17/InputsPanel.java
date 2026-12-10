@@ -67,6 +67,15 @@ final class InputsPanel {
                 .start();
     }
 
+    /** Closes synchronously for SET/INPUT cross-toggle; the new panel opens only afterwards. */
+    void dismissForSwitch() {
+        PopupWindow current = popup;
+        popup = null;
+        if (current == null) return;
+        current.getContentView().animate().cancel();
+        current.dismiss();
+    }
+
     void toggle() {
         if (isShowing()) dismiss();
         else show();
@@ -85,7 +94,9 @@ final class InputsPanel {
         final PopupWindow p = new PopupWindow(panel, width, ViewGroup.LayoutParams.WRAP_CONTENT, true);
         popup = p;
         p.setOnDismissListener(() -> {
-            if (popup == p) popup = null;
+            // A delayed dismissal from an older popup must not close a newly reopened INPUT.
+            if (popup != p) return;
+            popup = null;
             if (onDismiss != null) onDismiss.run();
         });
         p.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));   // needed for Back to dismiss
@@ -148,6 +159,7 @@ final class InputsPanel {
         if (rows.getChildCount() == 0) {
             popup = null;
             Toast.makeText(activity, R.string.no_inputs, Toast.LENGTH_SHORT).show();
+            if (onDismiss != null) onDismiss.run();
             return;
         }
 

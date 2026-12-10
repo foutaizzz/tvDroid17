@@ -67,7 +67,8 @@ final class TrendingClient {
         for (int n = 0; n < Math.min(MAX_TITLES, results.length()); n++) {
             JSONObject entry = results.optJSONObject(n);
             if (entry == null) continue;
-            String type = "tv".equals(entry.optString("media_type")) ? "series" : "movie";
+            String type = supportedType(entry.optString("media_type"));
+            if (type == null) continue;
             titles.add(new Title(type, entry.optInt("id"), displayTitle(type, entry), entry.optString("overview"),
                     entry.optString("backdrop_path"), entry.optJSONArray("genre_ids")));
         }
@@ -120,6 +121,12 @@ final class TrendingClient {
 
     private JSONObject request(String address) throws IOException {
         return http.get(address);
+    }
+
+    static String supportedType(String mediaType) {
+        if ("movie".equals(mediaType)) return "movie";
+        if ("tv".equals(mediaType)) return "series";
+        return null;
     }
 
     static String displayTitle(String type, JSONObject entry) {

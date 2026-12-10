@@ -17,6 +17,13 @@ public class A11yRebinderTest {
         assertEquals(existing + ":" + TVDROID, A11yRebinder.withService(existing, TVDROID));
     }
 
+    @Test public void shortAndFullComponentNamesAreDeduplicated() {
+        String shortName = "com.tvdroid17/.SourceKeyService";
+        assertEquals(TVDROID, A11yRebinder.withService(shortName, TVDROID));
+        String existing = "com.example/.TalkBack:" + shortName;
+        assertEquals("com.example/.TalkBack:" + TVDROID, A11yRebinder.withService(existing, TVDROID));
+    }
+
     @Test public void doesNotDuplicateOurService() {
         String existing = "com.example/.TalkBack:" + TVDROID;
         assertEquals(existing, A11yRebinder.withService(existing, TVDROID));

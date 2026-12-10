@@ -33,6 +33,7 @@ final class ControlPanel {
     private View previousFocus;
     private Runnable onClosed;
     private Runnable focusListener;
+    private boolean suppressFocusRestore;
     /** True while the focus is on the CONTROL proxy, which is parked over the host's top-bar button. */
     private boolean anchorFocused;
 
@@ -144,16 +145,18 @@ final class ControlPanel {
                 if (hidden[3] != null) hidden[3].setVisibility(View.INVISIBLE);
             }
             if (onClosed != null) onClosed.run();
-            // PopupWindow can still own window focus while its dismiss callback runs.
-            // Restore the selection that was active before the panel opened.
-            anchor.postDelayed(() -> {
-                if (popup.isShowing()) return;
-                View target = previousFocus;
-                if (target == null || !target.isShown() || !target.isFocusable()
-                        || !target.requestFocus()) {
-                    anchor.requestFocus();
-                }
-            }, 120);
+            if (!suppressFocusRestore) {
+                // PopupWindow can still own window focus while its dismiss callback runs.
+                // Restore the selection that was active before the panel opened.
+                anchor.postDelayed(() -> {
+                    if (popup.isShowing()) return;
+                    View target = previousFocus;
+                    if (target == null || !target.isShown() || !target.isFocusable()
+                            || !target.requestFocus()) {
+                        anchor.requestFocus();
+                    }
+                }, 120);
+            }
         });
     }
 
@@ -291,6 +294,16 @@ final class ControlPanel {
                 .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f))
                 .withEndAction(() -> { if (popup.isShowing()) popup.dismiss(); })
                 .start();
+    }
+    /** Closes synchronously for SET/INPUT cross-toggle so two panels never overlap. */
+    void dismissForSwitch() {
+        sheet.animate().cancel();
+        suppressFocusRestore = true;
+        try {
+            if (popup.isShowing()) popup.dismiss();
+        } finally {
+            suppressFocusRestore = false;
+        }
     }
     void setOnClosed(Runnable listener) { onClosed = listener; }
 
