@@ -62,6 +62,15 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         void onTileValidate();
     }
 
+    static final class QueryResult {
+        final List<Entry> entries;
+        final Map<String, Integer> changedVersions;
+        QueryResult(List<Entry> entries, Map<String, Integer> changedVersions) {
+            this.entries = entries;
+            this.changedVersions = changedVersions;
+        }
+    }
+
     static final class Entry {
         final String label;
         final ComponentName component;
@@ -94,6 +103,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
     private int editingPosition = RecyclerView.NO_POSITION;
     private final List<Entry> items = new ArrayList<>();
     private final Set<String> changedPackages = new HashSet<>();
+    private final Map<String, Integer> packageVersions = new HashMap<>();
     private volatile boolean loaded, dirty = true;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -115,13 +125,29 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
 
     void invalidatePackage(String pkg) {
         dirty = true;
-        if (pkg != null) changedPackages.add(pkg);
-        else for (Entry entry : items) changedPackages.add(entry.pkg);
+        if (pkg != null) {
+            synchronized (changedPackages) {
+                changedPackages.add(pkg);
+                packageVersions.put(pkg, packageVersions.getOrDefault(pkg, 0) + 1);
+            }
+            return;
+        }
+        List<String> all = new ArrayList<>();
+        synchronized (items) {
+            for (Entry entry : items) all.add(entry.pkg);
+        }
+        synchronized (changedPackages) {
+            for (String name : all) {
+                changedPackages.add(name);
+                packageVersions.put(name, packageVersions.getOrDefault(name, 0) + 1);
+            }
+        }
     }
 
     boolean reload() {
         if (loaded && !dirty) return false;
-        return applyEntries(queryEntries());
+        QueryResult result = queryEntries();
+        return applyEntries(result.entries, result.changedVersions);
     }
 
     /**
@@ -133,10 +159,10 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         final int gen = ++reloadGeneration;
         dirty = true;
         io.execute(() -> {
-            List<Entry> fresh = queryEntries();
+            QueryResult fresh = queryEntries();
             main.post(() -> {
                 if (gen != reloadGeneration) return;
-                boolean changed = applyEntries(fresh);
+                boolean changed = applyEntries(fresh.entries, fresh.changedVersions);
                 if (onDone != null) onDone.accept(changed);
             });
         });
@@ -152,7 +178,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
     }
 
     /** Package queries and drawable loads; safe to run off the main thread. */
-    private List<Entry> queryEntries() {
+    private QueryResult queryEntries() {
         PackageManager pm = ctx.getPackageManager();
         // TV apps declare LEANBACK_LAUNCHER; apps that only declare LAUNCHER are still usable
         // with a D-pad as long as they do not require a touchscreen (same rule as Play on TV).
@@ -178,9 +204,10 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         synchronized (items) {
             for (Entry entry : items) previous.put(entry.component, entry);
         }
-        Set<String> changed;
+        Map<String, Integer> changedVersions = new HashMap<>();
         synchronized (changedPackages) {
-            changed = new HashSet<>(changedPackages);
+            for (String pkg : changedPackages)
+                changedVersions.put(pkg, packageVersions.getOrDefault(pkg, 0));
         }
         Set<String> seenPackages = new HashSet<>();
         for (ResolveInfo ri : found.values()) {
@@ -191,7 +218,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
             if (pkg.equals(ctx.getPackageName()) || hidden.contains(pkg)) continue;
             ComponentName component = new ComponentName(pkg, ri.activityInfo.name);
             Entry cached = previous.get(component);
-            if (cached != null && !changed.contains(pkg)) {
+            if (cached != null && !changedVersions.containsKey(pkg)) {
                 fresh.add(cached);
                 continue;
             }
@@ -212,15 +239,15 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
             }
             return a.label.compareToIgnoreCase(b.label);
         });
-        return fresh;
+        return new QueryResult(fresh, changedVersions);
     }
 
     /** Must run on the main thread: mutates the adapter list and notifies. */
-    private boolean applyEntries(List<Entry> fresh) {
+    private boolean applyEntries(List<Entry> fresh, Map<String, Integer> processedVersions) {
         loaded = true;
         dirty = false;
         synchronized (changedPackages) {
-            changedPackages.clear();
+            consumeProcessedChanges(changedPackages, packageVersions, processedVersions);
         }
         synchronized (items) {
             if (fresh.equals(items)) return false;
@@ -229,6 +256,15 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         }
         notifyDataSetChanged();
         return true;
+    }
+
+    /** Removes only invalidations whose version has not advanced since the worker snapshot. */
+    static void consumeProcessedChanges(Set<String> changed, Map<String, Integer> currentVersions,
+            Map<String, Integer> processedVersions) {
+        for (Map.Entry<String, Integer> processed : processedVersions.entrySet()) {
+            Integer current = currentVersions.get(processed.getKey());
+            if (current != null && current.equals(processed.getValue())) changed.remove(processed.getKey());
+        }
     }
 
     /** True when the package declares android.hardware.touchscreen as required. */

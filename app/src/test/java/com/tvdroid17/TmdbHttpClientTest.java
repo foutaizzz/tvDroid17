@@ -12,6 +12,8 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.json.JSONObject;
@@ -52,10 +54,34 @@ public class TmdbHttpClientTest {
         }
     }
 
+    @Test public void slowResponseIsBoundedByAnAbsoluteDeadline() throws Exception {
+        AtomicInteger calls = new AtomicInteger();
+        CountDownLatch secondCall = new CountDownLatch(1);
+        try (Server server = new Server((request, call) -> {
+            if (calls.incrementAndGet() == 2) secondCall.countDown();
+            return new Reply(200, "{}", 150);
+        })) {
+            long started = System.nanoTime();
+            try {
+                new TmdbHttpClient(() -> "token", 100).get(server.url());
+                fail("A slow response must reach its deadline");
+            } catch (IOException expected) {
+                long elapsedMs = (System.nanoTime() - started) / 1_000_000L;
+                assertTrue("Deadline must stop both attempts promptly", elapsedMs < 5_000);
+                assertTrue("The retry must reach the server", secondCall.await(2, TimeUnit.SECONDS));
+                assertEquals(2, calls.get());
+            }
+        }
+    }
+
     private static final class Reply {
         final int status;
         final String body;
-        Reply(int status, String body) { this.status = status; this.body = body; }
+        final long byteDelayMs;
+        Reply(int status, String body) { this(status, body, 0); }
+        Reply(int status, String body, long byteDelayMs) {
+            this.status = status; this.body = body; this.byteDelayMs = byteDelayMs;
+        }
     }
 
     private interface Handler {
@@ -96,10 +122,19 @@ public class TmdbHttpClientTest {
                     OutputStream output = client.getOutputStream();
                     output.write(("HTTP/1.1 " + reply.status + " Test\r\nContent-Length: " + body.length
                             + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.UTF_8));
-                    output.write(body);
-                    output.flush();
+                    for (byte value : body) {
+                        output.write(value);
+                        output.flush();
+                        if (reply.byteDelayMs > 0) {
+                            try { Thread.sleep(reply.byteDelayMs); }
+                            catch (InterruptedException interrupted) {
+                                Thread.currentThread().interrupt();
+                                return;
+                            }
+                        }
+                    }
                 } catch (IOException unavailable) {
-                    if (!closed) throw new RuntimeException(unavailable);
+                    // A deadline can disconnect the client before the test server finishes writing.
                 }
             }
         }

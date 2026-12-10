@@ -1,5 +1,19 @@
 # Changements
 
+## tvDroid 17 — 1.6
+
+Fiabilité réseau, accessibilité et cycle de vie, sans changement visuel hors du démarrage sans artwork.
+
+- Le rebinding de SET/INPUT conserve les autres services d’accessibilité activés au lieu de les remplacer, dans l’application et les deux scripts d’installation.
+- Retour depuis le panneau INPUT d’une application tierce ferme également son overlay transparent.
+- Les erreurs et annulations de recherche de bande-annonce ne sont plus mises en cache comme une absence définitive ; une réponse TMDB confirmant l’absence reste mémorisée.
+- Une panne de l’endpoint des traductions n’est plus enregistrée comme une absence de résumé français ; le cache est versionné pour retenter les anciennes erreurs.
+- Les lectures TMDB ont une échéance globale par tentative et les annulations de `Future.get()` arrêtent correctement le chargement des tendances.
+- Les séries utilisent le champ TMDB `name`, avec leurs replis, et les genres TV propres à TMDB sont traduits.
+- Une notification de package arrivée pendant un rechargement n’est plus effacée par l’application d’un snapshot plus ancien.
+- Le voile de démarrage ne disparaît plus après un délai fixe : il attend la première frame complète, y compris hors ligne.
+- 36 tests JVM couvrent les nouvelles règles et les comportements existants.
+
 ## tvDroid 17 — 1.5
 
 Correction de cycle de vie, sans changement visuel ou fonctionnel attendu.

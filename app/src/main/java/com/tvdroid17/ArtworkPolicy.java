@@ -104,6 +104,14 @@ final class ArtworkPolicy {
             case "Romance": return "Romance";
             case "Sci-Fi": case "Science Fiction": return "Science-fiction";
             case "War": return "Guerre";
+            case "Action & Adventure": return "Action et aventure";
+            case "Kids": return "Jeunesse";
+            case "News": return "Actualités";
+            case "Reality": return "Télé-réalité";
+            case "Sci-Fi & Fantasy": return "Science-fiction et fantastique";
+            case "Soap": return "Feuilleton";
+            case "Talk": return "Talk-show";
+            case "War & Politics": return "Guerre et politique";
             default: return genre;
         }
     }

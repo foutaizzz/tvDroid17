@@ -44,7 +44,8 @@ public class A11yRebinder extends BroadcastReceiver {
         String id = new ComponentName(context, SourceKeyService.class).flattenToString();
         ContentResolver cr = context.getContentResolver();
         try {
-            Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, id);
+            String enabled = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+            Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, withService(enabled, id));
             Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1);
         } catch (SecurityException unavailable) {
             return;
@@ -53,6 +54,22 @@ public class A11yRebinder extends BroadcastReceiver {
             new Handler(Looper.getMainLooper()).postDelayed(
                     () -> ensureBound(context, attempt + 1), RETRY_DELAY_MS);
         }
+    }
+
+    /** Adds our service without disabling any accessibility service already enabled by the user. */
+    static String withService(String enabled, String id) {
+        StringBuilder result = new StringBuilder();
+        if (enabled != null) {
+            for (String value : enabled.split(":")) {
+                String service = value.trim();
+                if (service.isEmpty() || service.equals(id)) continue;
+                if (result.length() > 0) result.append(':');
+                result.append(service);
+            }
+        }
+        if (result.length() > 0) result.append(':');
+        result.append(id);
+        return result.toString();
     }
 
     private static boolean isBound(Context context) {

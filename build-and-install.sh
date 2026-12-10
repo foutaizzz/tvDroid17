@@ -56,7 +56,8 @@ fi
 tv "pm grant com.tvdroid17 android.permission.ACCESS_FINE_LOCATION 2>/dev/null; pm grant com.tvdroid17 android.permission.ACCESS_COARSE_LOCATION 2>/dev/null; pm grant com.tvdroid17 android.permission.NEARBY_WIFI_DEVICES 2>/dev/null" >/dev/null
 
 # A reinstall drops the accessibility service on this firmware: verify the binding before Home changes.
-a11y_output="$(tv "c=0; for i in 1 2 3 4 5; do settings put secure enabled_accessibility_services com.tvdroid17/com.tvdroid17.SourceKeyService; settings put secure accessibility_enabled 1; sleep 2; c=\$(dumpsys accessibility | grep -c SourceKeyService); [ \$c -gt 0 ] && break; done; echo a11y-bound=\$c")"
+A11Y_BIND_COMMAND='current=$(settings get secure enabled_accessibility_services); [ "$current" = "null" ] && current=; case ":$current:" in *":com.tvdroid17/com.tvdroid17.SourceKeyService:"*) ;; *) current="${current:+$current:}com.tvdroid17/com.tvdroid17.SourceKeyService";; esac; settings put secure enabled_accessibility_services "$current"; settings put secure accessibility_enabled 1'
+a11y_output="$(tv "c=0; for i in 1 2 3 4 5; do $A11Y_BIND_COMMAND; sleep 2; c=\$(dumpsys accessibility | grep -c SourceKeyService); [ \$c -gt 0 ] && break; done; echo a11y-bound=\$c")"
 printf '%s\n' "$a11y_output"
 if ! printf '%s' "$a11y_output" | grep -qE 'a11y-bound=[1-9][0-9]*'; then
   printf '%s\n' "Accessibility binding failed; Home and the stock launcher were left unchanged." >&2

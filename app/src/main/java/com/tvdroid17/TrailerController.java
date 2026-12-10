@@ -131,12 +131,17 @@ final class TrailerController {
             // A cancelled task must not poison the next socket on this single-thread executor.
             Thread.interrupted();
             String result = null;
-            try { result = client.findTrailerKey(item); }
-            catch (Exception error) { android.util.Log.w("Trailer", "Trailer lookup failed", error); }
+            boolean succeeded = false;
+            try {
+                result = client.findTrailerKey(item);
+                succeeded = true;
+            } catch (Exception error) {
+                android.util.Log.w("Trailer", "Trailer lookup failed", error);
+            }
             final String trailerKey = result;
+            final boolean cacheResult = succeeded;
             handler.post(() -> {
-                keyCache.put(key, trailerKey);
-                completedLookups.add(key);
+                cacheResult(keyCache, completedLookups, key, trailerKey, cacheResult);
                 if (currentLookupGeneration != lookupGeneration) return;
                 lookup = null;
                 lookupItem = null;
@@ -146,6 +151,14 @@ final class TrailerController {
                 if (artworkTarget.hasFocus()) maybeStart(generation);
             });
         });
+    }
+
+    /** Only completed TMDB responses are cached; errors and cancellations remain retryable. */
+    static void cacheResult(Map<String, String> cache, Set<String> completed,
+            String key, String value, boolean succeeded) {
+        if (!succeeded) return;
+        cache.put(key, value);
+        completed.add(key);
     }
 
     void cancelLookup() {

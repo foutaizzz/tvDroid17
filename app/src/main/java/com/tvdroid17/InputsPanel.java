@@ -37,6 +37,7 @@ final class InputsPanel {
     private final FrostedControls glass;
     private final float density;
     private PopupWindow popup;
+    private Runnable onDismiss;
 
     InputsPanel(Activity activity, View anchor, FrostedControls glass) {
         this.activity = activity;
@@ -47,6 +48,10 @@ final class InputsPanel {
 
     boolean isShowing() {
         return popup != null && popup.isShowing();
+    }
+
+    void setOnDismiss(Runnable listener) {
+        onDismiss = listener;
     }
 
     /** Reverse of the show animation: fade/shrink up, then actually dismiss the popup. */
@@ -81,6 +86,7 @@ final class InputsPanel {
         popup = p;
         p.setOnDismissListener(() -> {
             if (popup == p) popup = null;
+            if (onDismiss != null) onDismiss.run();
         });
         p.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));   // needed for Back to dismiss
         p.setOutsideTouchable(true);

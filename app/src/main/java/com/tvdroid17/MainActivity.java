@@ -54,7 +54,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     /** Tiles per row and dock slots (res/values/config.xml, columns). Set in onCreate. */
     static int COLUMNS = 4;
-    private static final long STARTUP_ARTWORK_GRACE_MS = 10_000L;
 
     private AppAdapter adapter;
     private RecyclerView grid;
@@ -105,7 +104,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private java.util.List<String> editingBackup;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final Runnable startupCoverTimeout = this::revealStartupContent;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -299,8 +297,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         startupCover.animate().cancel();
         startupCover.setAlpha(1f);
         startupCover.setVisibility(View.VISIBLE);
-        handler.removeCallbacks(startupCoverTimeout);
-        handler.postDelayed(startupCoverTimeout, STARTUP_ARTWORK_GRACE_MS);
         foreground = new java.lang.ref.WeakReference<>(this);
         dockScroll.onHomeResume();
         // Start networking while package illustrations are being loaded, without delaying first draw.
@@ -331,8 +327,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     private void revealStartupContent() {
-        if (!homeResumed || startupCover == null) return;
-        handler.removeCallbacks(startupCoverTimeout);
+        if (!homeResumed || startupCover == null || artworkView.currentItem() == null) return;
         // The black cover fades out over the same duration as the first slide, so the home
         // screen appears in one gesture instead of a hard cut.
         startupCover.animate().cancel();
@@ -363,7 +358,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         dismissInputs();
         dockScroll.onHomePause();
         if (controlPanel != null) controlPanel.dismiss();
-        handler.removeCallbacks(startupCoverTimeout);
         artworkSlideshow.pause();
         adapter.cancelPendingReload();
         trailerController.pause();

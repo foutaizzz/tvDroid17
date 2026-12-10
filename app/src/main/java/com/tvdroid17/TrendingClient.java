@@ -67,8 +67,8 @@ final class TrendingClient {
         for (int n = 0; n < Math.min(MAX_TITLES, results.length()); n++) {
             JSONObject entry = results.optJSONObject(n);
             if (entry == null) continue;
-            titles.add(new Title("tv".equals(entry.optString("media_type")) ? "series" : "movie",
-                    entry.optInt("id"), entry.optString("title"), entry.optString("overview"),
+            String type = "tv".equals(entry.optString("media_type")) ? "series" : "movie";
+            titles.add(new Title(type, entry.optInt("id"), displayTitle(type, entry), entry.optString("overview"),
                     entry.optString("backdrop_path"), entry.optJSONArray("genre_ids")));
         }
         if (titles.isEmpty()) throw new IOException("No trending titles");
@@ -82,18 +82,25 @@ final class TrendingClient {
         }
         List<ArtworkPolicy.Item> items = new ArrayList<>();
         for (int n = 0; n < titles.size(); n++) {
-            String identifier;
-            try {
-                identifier = identifiers.get(n).get();
-            } catch (Exception unavailable) {
-                if (Thread.currentThread().isInterrupted()) throw new IOException("Cancelled");
-                continue;
-            }
+            String identifier = awaitIdentifier(identifiers.get(n));
             if (identifier == null || identifier.isEmpty()) continue;
             items.add(titles.get(n).toItem(identifier));
         }
         if (items.isEmpty()) throw new IOException("No trending title with an IMDb id");
         return items;
+    }
+
+    static String awaitIdentifier(Future<String> future) throws IOException {
+        try {
+            return future.get();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Cancelled", interrupted);
+        } catch (java.util.concurrent.CancellationException cancelled) {
+            throw new IOException("Cancelled", cancelled);
+        } catch (Exception unavailable) {
+            return "";
+        }
     }
 
     private String imdbId(Title title) {
@@ -113,6 +120,14 @@ final class TrendingClient {
 
     private JSONObject request(String address) throws IOException {
         return http.get(address);
+    }
+
+    static String displayTitle(String type, JSONObject entry) {
+        boolean series = "series".equals(type);
+        String title = entry.optString(series ? "name" : "title");
+        if (title.isEmpty()) title = entry.optString(series ? "original_name" : "original_title");
+        if (title.isEmpty()) title = entry.optString(series ? "title" : "name");
+        return title;
     }
 
     /** One trending title, before its IMDb id is known. */
@@ -180,6 +195,14 @@ final class TrendingClient {
             case 53: return "Thriller";
             case 10752: return "War";
             case 37: return "Western";
+            case 10759: return "Action & Adventure";
+            case 10762: return "Kids";
+            case 10763: return "News";
+            case 10764: return "Reality";
+            case 10765: return "Sci-Fi & Fantasy";
+            case 10766: return "Soap";
+            case 10767: return "Talk";
+            case 10768: return "War & Politics";
             default: return "";
         }
     }
