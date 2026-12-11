@@ -74,13 +74,36 @@ public class TmdbHttpClientTest {
         }
     }
 
+    @Test public void slowHeadersAreDisconnectedAtTheAbsoluteDeadline() throws Exception {
+        AtomicInteger calls = new AtomicInteger();
+        CountDownLatch secondCall = new CountDownLatch(1);
+        try (Server server = new Server((request, call) -> {
+            if (calls.incrementAndGet() == 2) secondCall.countDown();
+            return new Reply(200, "{}", 0, 50);
+        })) {
+            long started = System.nanoTime();
+            try {
+                new TmdbHttpClient(() -> "token", 120).get(server.url());
+                fail("Slow response headers must reach the watchdog deadline");
+            } catch (IOException expected) {
+                long elapsedMs = (System.nanoTime() - started) / 1_000_000L;
+                assertTrue("The watchdog must abort both attempts", elapsedMs < 5_000);
+                assertTrue("The retry must reach the server", secondCall.await(2, TimeUnit.SECONDS));
+                assertEquals(2, calls.get());
+            }
+        }
+    }
+
     private static final class Reply {
         final int status;
         final String body;
         final long byteDelayMs;
+        final long headerDelayMs;
         Reply(int status, String body) { this(status, body, 0); }
-        Reply(int status, String body, long byteDelayMs) {
+        Reply(int status, String body, long byteDelayMs) { this(status, body, byteDelayMs, 0); }
+        Reply(int status, String body, long byteDelayMs, long headerDelayMs) {
             this.status = status; this.body = body; this.byteDelayMs = byteDelayMs;
+            this.headerDelayMs = headerDelayMs;
         }
     }
 
@@ -120,22 +143,30 @@ public class TmdbHttpClientTest {
                     Reply reply = handler.reply(headers.toString(), calls.incrementAndGet());
                     byte[] body = reply.body.getBytes(StandardCharsets.UTF_8);
                     OutputStream output = client.getOutputStream();
-                    output.write(("HTTP/1.1 " + reply.status + " Test\r\nContent-Length: " + body.length
-                            + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+                    byte[] responseHeaders = ("HTTP/1.1 " + reply.status + " Test\r\nContent-Length: " + body.length
+                            + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.UTF_8);
+                    for (byte value : responseHeaders) {
+                        output.write(value);
+                        output.flush();
+                        if (!pause(reply.headerDelayMs)) return;
+                    }
                     for (byte value : body) {
                         output.write(value);
                         output.flush();
-                        if (reply.byteDelayMs > 0) {
-                            try { Thread.sleep(reply.byteDelayMs); }
-                            catch (InterruptedException interrupted) {
-                                Thread.currentThread().interrupt();
-                                return;
-                            }
-                        }
+                        if (!pause(reply.byteDelayMs)) return;
                     }
                 } catch (IOException unavailable) {
                     // A deadline can disconnect the client before the test server finishes writing.
                 }
+            }
+        }
+
+        private boolean pause(long delayMs) {
+            if (delayMs <= 0) return true;
+            try { Thread.sleep(delayMs); return true; }
+            catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return false;
             }
         }
 

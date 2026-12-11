@@ -1,6 +1,7 @@
 package com.tvdroid17;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -13,6 +14,14 @@ import org.json.JSONObject;
 import org.junit.Test;
 
 public class TrendingClientTest {
+    @Test public void onlyMoviesAndTvSeriesAreAccepted() {
+        assertEquals("movie", TrendingClient.supportedType("movie"));
+        assertEquals("series", TrendingClient.supportedType("tv"));
+        assertNull(TrendingClient.supportedType("person"));
+        assertNull(TrendingClient.supportedType("unknown"));
+        assertNull(TrendingClient.supportedType(""));
+    }
+
     @Test public void seriesUsesNameAndItsOriginalFallbacks() throws Exception {
         assertEquals("Ring of Power", TrendingClient.displayTitle("series",
                 new JSONObject().put("name", "Ring of Power").put("title", "")));

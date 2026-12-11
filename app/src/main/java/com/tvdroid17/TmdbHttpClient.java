@@ -9,6 +9,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import org.json.JSONObject;
 
@@ -16,6 +19,15 @@ import org.json.JSONObject;
 final class TmdbHttpClient {
     private static final int MAX_RESPONSE = 512 * 1024;
     private static final long DEFAULT_DEADLINE_MS = 12_000L;
+    /** Process-wide daemon watchdog: disconnects even while response headers are still arriving. */
+    private static final ScheduledThreadPoolExecutor WATCHDOG = new ScheduledThreadPoolExecutor(1, runnable -> {
+        Thread thread = new Thread(runnable, "tmdb-deadline");
+        thread.setDaemon(true);
+        return thread;
+    });
+    static {
+        WATCHDOG.setRemoveOnCancelPolicy(true);
+    }
     private final Supplier<String> token;
     private final long deadlineMs;
     private final Set<HttpURLConnection> connections = Collections.synchronizedSet(new LinkedHashSet<>());
@@ -50,6 +62,7 @@ final class TmdbHttpClient {
         HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
         connections.add(connection);
         long deadline = System.nanoTime() + deadlineMs * 1_000_000L;
+        ScheduledFuture<?> watchdog = WATCHDOG.schedule(connection::disconnect, deadlineMs, TimeUnit.MILLISECONDS);
         try {
             connection.setRequestMethod("GET");
             connection.setUseCaches(false);
@@ -80,6 +93,7 @@ final class TmdbHttpClient {
                 throw new IOException("Invalid TMDB response", invalid);
             }
         } finally {
+            watchdog.cancel(false);
             connection.disconnect();
             connections.remove(connection);
         }

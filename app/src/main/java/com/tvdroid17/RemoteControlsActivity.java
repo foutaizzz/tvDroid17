@@ -22,6 +22,7 @@ public class RemoteControlsActivity extends Activity {
     private View anchor;
     private View rootView;
     private boolean showingInputs;
+    private boolean switchingPanels;
 
     /**
      * If the overlay is visible, switch it to the requested panel (cross-toggle: the active
@@ -67,7 +68,7 @@ public class RemoteControlsActivity extends Activity {
         actions[ControlPanel.APPS] = () -> open(new Intent(this, MainActivity.class));
         panel = new ControlPanel(this, anchor, actions, "");
         panel.setOnClosed(() -> {
-            if (!showingInputs) finish();
+            if (!switchingPanels && !showingInputs) finish();
         });
         root.post(() -> {
             if (isFinishing()) return;
@@ -86,16 +87,19 @@ public class RemoteControlsActivity extends Activity {
             finish();
             return;
         }
-        if (inputs) {
-            panel.dismiss();
-            inputsPanel.show();
-        } else {
-            // Programmatic cross-toggle must not be mistaken for a user closing INPUT.
-            showingInputs = false;
-            inputsPanel.dismiss();
-            panel.show(rootView);
-        }
+        switchingPanels = true;
         showingInputs = inputs;
+        try {
+            if (inputs) {
+                panel.dismissForSwitch();
+                inputsPanel.show();
+            } else {
+                inputsPanel.dismissForSwitch();
+                panel.show(rootView);
+            }
+        } finally {
+            switchingPanels = false;
+        }
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {

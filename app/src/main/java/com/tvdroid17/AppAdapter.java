@@ -145,6 +145,8 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
     }
 
     boolean reload() {
+        // A synchronous package update supersedes any worker that may still hold an older list.
+        reloadGeneration++;
         if (loaded && !dirty) return false;
         QueryResult result = queryEntries();
         return applyEntries(result.entries, result.changedVersions);

@@ -357,7 +357,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (foreground.get() == this) foreground.clear();
         dismissInputs();
         dockScroll.onHomePause();
-        if (controlPanel != null) controlPanel.dismiss();
+        if (controlPanel != null) controlPanel.dismissForSwitch();
         artworkSlideshow.pause();
         adapter.cancelPendingReload();
         trailerController.pause();
@@ -640,7 +640,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             controlPanel.dismiss();
             return;
         }
-        if (controlPanel != null) controlPanel.dismiss();
+        if (inputsPanel != null) inputsPanel.dismissForSwitch();
+        if (controlPanel != null) controlPanel.dismissForSwitch();
         {
             Runnable[] actions = new Runnable[12];
             actions[ControlPanel.POWER] = this::showPowerOptions;
@@ -711,7 +712,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** Dropdown menu under the Inputs pill: HDMI ports (with connection state), AV and Live TV. */
     private void toggleInputs() {
         if (inputsPanel == null) return;
-        if (controlPanel != null) controlPanel.dismiss();
+        if (controlPanel != null) controlPanel.dismissForSwitch();
         inputsPanel.toggle();
     }
 
@@ -721,7 +722,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private void showInputs() {
         if (inputsPanel == null) return;
-        if (controlPanel != null) controlPanel.dismiss();
+        if (controlPanel != null) controlPanel.dismissForSwitch();
         inputsPanel.show();
     }
 }

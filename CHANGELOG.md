@@ -1,5 +1,18 @@
 # Changements
 
+## tvDroid 17 — 1.7
+
+Cas limites d’overlay, concurrence et durée maximale des requêtes, sans changement visuel attendu.
+
+- Une ancienne animation de fermeture INPUT ne peut plus fermer un panneau INPUT rouvert rapidement après SET.
+- Les bascules SET/INPUT ferment désormais l’ancien panneau immédiatement avant d’ouvrir le nouveau, sur l’accueil et en overlay : les deux panneaux ne se superposent jamais, même sans navigation rapide.
+- La branche « aucune entrée disponible » prévient l’hôte et ferme l’overlay transparent après le toast.
+- Un rechargement synchrone déclenché par une notification de package invalide les anciens workers, empêchant le retour d’une application supprimée.
+- Les entrées TMDB `person` et autres types non pris en charge sont ignorées au lieu d’être recherchées comme des films.
+- Les formes courte et complète du composant `SourceKeyService` sont dédupliquées sans toucher aux autres services d’accessibilité.
+- Un watchdog daemon partagé ferme les connexions TMDB à l’échéance absolue, y compris pendant la réception des en-têtes HTTP.
+- 39 tests JVM, dont les scénarios de réponse et d’en-têtes envoyés lentement.
+
 ## tvDroid 17 — 1.6
 
 Fiabilité réseau, accessibilité et cycle de vie, sans changement visuel hors du démarrage sans artwork.

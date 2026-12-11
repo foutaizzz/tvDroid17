@@ -58,11 +58,12 @@ public class A11yRebinder extends BroadcastReceiver {
 
     /** Adds our service without disabling any accessibility service already enabled by the user. */
     static String withService(String enabled, String id) {
+        String shortId = shortForm(id);
         StringBuilder result = new StringBuilder();
         if (enabled != null) {
             for (String value : enabled.split(":")) {
                 String service = value.trim();
-                if (service.isEmpty() || service.equals(id)) continue;
+                if (service.isEmpty() || service.equals(id) || service.equals(shortId)) continue;
                 if (result.length() > 0) result.append(':');
                 result.append(service);
             }
@@ -70,6 +71,15 @@ public class A11yRebinder extends BroadcastReceiver {
         if (result.length() > 0) result.append(':');
         result.append(id);
         return result.toString();
+    }
+
+    static String shortForm(String id) {
+        int separator = id.indexOf('/');
+        if (separator < 0) return id;
+        String pkg = id.substring(0, separator);
+        String className = id.substring(separator + 1);
+        return className.startsWith(pkg + ".")
+                ? pkg + "/." + className.substring(pkg.length() + 1) : id;
     }
 
     private static boolean isBound(Context context) {
