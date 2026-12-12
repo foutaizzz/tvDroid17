@@ -1,5 +1,14 @@
 # Changements
 
+## tvDroid 17 — 1.8
+
+Correction du démarrage sans connexion.
+
+- Hors ligne, le voile noir disparaît après 1,5 seconde pour laisser le dock, les applications et les commandes utilisables sans artwork.
+- Avec Internet, la révélation reste synchronisée avec la première frame complète ; un échec réseau ne peut plus bloquer l’accueil indéfiniment.
+- Le slider se charge automatiquement au retour de la connexion.
+- Montée de l’outillage : AGP 8.13.2 et Gradle 8.13, toujours avec JDK 17.
+
 ## tvDroid 17 — 1.7
 
 Cas limites d’overlay, concurrence et durée maximale des requêtes, sans changement visuel attendu.

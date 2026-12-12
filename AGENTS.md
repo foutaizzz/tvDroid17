@@ -8,7 +8,7 @@ Read this file and `README.md` before changing tvDroid 17.
 - Preserve the installed app ID. Changing it would install a second app and lose upgrade compatibility.
 - The tested reference is a Xiaomi Mi TV / Android TV 10 firmware. SET and INPUT remote handling and the `picture_backlight` screensaver integration depend on Xiaomi firmware and must not be advertised as universal.
 - The screensaver is `ClockDream`, with a black background, a red analog clock, configurable Open-Meteo weather, and `ScreensaverBacklight` to set the Xiaomi picture backlight to 1 and restore its prior value.
-- Startup cover remains black until the first complete artwork frame is available. Keep the backdrop/logo-or-title/dock/control chrome reveal synchronized.
+- Normal startup keeps the cover black until the first complete artwork frame is available, then reveals the backdrop/logo-or-title/dock/control chrome together. A bounded fallback must reveal usable dock/controls without artwork when offline or when the network fails; the slider appears automatically once connectivity returns.
 - Artwork focus pauses the slideshow timer; on leaving focus, continue the remaining interval. Do not restart a full interval unless the requested behavior changes.
 - During grid focus, only the artwork image is blurred; hide its logo and title, and keep the blur/fade synchronized with artwork transitions.
 - SET/INPUT use the existing `SourceKeyService` and input panel. Do not replace the firmware-specific mapping without checking the key routing on the reference TV.

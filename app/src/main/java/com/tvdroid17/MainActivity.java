@@ -104,6 +104,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private java.util.List<String> editingBackup;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable startupCoverFallback = this::revealStartupFallback;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -300,7 +301,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         foreground = new java.lang.ref.WeakReference<>(this);
         dockScroll.onHomeResume();
         // Start networking while package illustrations are being loaded, without delaying first draw.
-        artworkSlideshow.resume(statusBar.hasInternet());
+        boolean online = statusBar.hasInternet();
+        artworkSlideshow.resume(online);
+        handler.removeCallbacks(startupCoverFallback);
+        handler.postDelayed(startupCoverFallback, StartupPolicy.fallbackDelayMs(online));
         statusBar.resumeAudio();
         // The system may have trimmed the dock blur while Home was hidden; recapture once visible.
         handler.postDelayed(() -> { if (dockDecoration != null) dockDecoration.refreshIfNeeded(); }, 500);
@@ -327,9 +331,20 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     private void revealStartupContent() {
-        if (!homeResumed || startupCover == null || artworkView.currentItem() == null) return;
-        // The black cover fades out over the same duration as the first slide, so the home
-        // screen appears in one gesture instead of a hard cut.
+        revealStartupContent(false);
+    }
+
+    private void revealStartupFallback() {
+        revealStartupContent(true);
+    }
+
+    private void revealStartupContent(boolean fallback) {
+        if (!homeResumed || startupCover == null) return;
+        boolean hasFrame = artworkView.currentItem() != null;
+        if (!StartupPolicy.canReveal(hasFrame, fallback) || (fallback && hasFrame)) return;
+        handler.removeCallbacks(startupCoverFallback);
+        // Normal starts reveal the complete artwork and chrome together. Offline or after a
+        // bounded network failure, the dock and controls remain usable without artwork.
         startupCover.animate().cancel();
         startupCover.animate().alpha(0f).setDuration(ArtworkBackdropView.SLIDE_TRANSITION_MS)
                 .withEndAction(() -> {
@@ -359,6 +374,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         dockScroll.onHomePause();
         if (controlPanel != null) controlPanel.dismissForSwitch();
         artworkSlideshow.pause();
+        handler.removeCallbacks(startupCoverFallback);
         adapter.cancelPendingReload();
         trailerController.pause();
         statusBar.pauseWifi();
