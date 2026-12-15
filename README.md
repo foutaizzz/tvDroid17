@@ -11,7 +11,7 @@ Launcher pour téléviseurs Android TV, construit à partir de l’expérience v
 - Affiche le résumé et les catégories du contenu sélectionné, en français lorsque TMDB propose une traduction, sinon dans la langue d’origine. La bande-annonce YouTube démarre après quelques secondes de lecture sur l’affiche et reprend l’écran ; le titre, les catégories, le résumé et le dock s’effacent alors ensemble.
 - Ouvre un centre de contrôle, les entrées TV disponibles et des pages de réglages visuellement intégrées. Les actions système non accessibles à une application ordinaire sont déléguées aux panneaux Android.
 - Reçoit SET/INPUT via un service d’accessibilité, lorsque le firmware et les réglages de la TV le permettent. Le script d’installation active ce service et sélectionne le launcher comme écran d’accueil.
-- Filtre aussi les touches de volume afin de reproduire la répétition attendue pendant un appui long sur la télécommande Xiaomi de référence. Ce routage dépend du service d’accessibilité et du firmware.
+- Utilise `SourceKeyService` pour SET/INPUT dans le fonctionnement standard. Sur la Xiaomi de référence, un **mode ADB optionnel** crée une télécommande virtuelle afin de conserver SET/INPUT tout en restaurant la répétition native du volume pendant un appui long.
 - Fournit un économiseur d’écran noir avec horloge rouge et météo Open-Meteo. La ville est définie manuellement ; aucune géolocalisation n’est utilisée. Sur la Xiaomi de référence, l’économiseur règle `picture_backlight` à 1 puis restaure la valeur précédente à sa fermeture. Cette intégration fabricant demande `WRITE_SECURE_SETTINGS`, accordée par ADB lors de l’installation.
 - Peut afficher les bandes-annonces YouTube et les résumés français si un jeton de lecture TMDB est fourni. Le jeton est stocké hors du dépôt et copié sur l’appareil au déploiement ; il n’est pas inclus dans l’APK.
 - Signale dans la barre d’état qu’un son joue en arrière plan (Spotify, SoundCloud, un média) : un petit égaliseur animé apparaît à gauche de l’heure. C’est une simple information, ni cliquable ni focalisable ; il disparaît quand la lecture s’arrête.
@@ -78,6 +78,28 @@ Sous PowerShell, ajoutez `-DisableStockLauncher` à `build-and-install.ps1`. Cet
 La clé ADB propre à votre ordinateur est conservée dans `~/.config/tvdroid17/adbkey/`, hors du dépôt. Le répertoire peut être déplacé avec la variable `TV_ADB_KEY_DIR`.
 
 Le jeton TMDB est facultatif. Placez-le sur votre ordinateur dans `~/.config/tvdroid17/tmdb-token` (une ligne), ou définissez `TMDB_TOKEN_FILE`. Sans jeton, le launcher fonctionne mais les fonctions TMDB associées restent indisponibles.
+
+## Mode ADB optionnel : volume natif avec SET/INPUT
+
+Sur la Xiaomi / Android TV 10 de référence, le filtre d’accessibilité utilisé pour SET/INPUT empêche la répétition native du volume. Le mode ADB optionnel la contourne sans modifier les panneaux : une télécommande virtuelle identique reçoit toutes les touches, seules SET/INPUT sont consommées avant Android, et Volume +/− suit son traitement natif.
+
+Après avoir installé l’APK contenant `ShellKeyBridge` :
+
+```sh
+TV_HOST=ADRESSE_IP_DE_LA_TV ./tools/input-bridge/input-bridge.sh start
+```
+
+Sous Windows PowerShell :
+
+```powershell
+.\tools\input-bridge\input-bridge.ps1 -Action start -TvHost ADRESSE_IP_DE_LA_TV
+```
+
+Le NDK Android est demandé uniquement à la première compilation du démon. Les commandes `stop` et `status` arrêtent le mode ou vérifient son état. À l’arrêt, la télécommande physique est libérée et le service normal est réactivé.
+
+**Le démon doit être relancé après chaque redémarrage de la TV.** Sans lui, le fonctionnement standard reprend : SET/INPUT restent disponibles via `SourceKeyService`, mais la limitation du volume revient sur ce firmware. Le mode prend en charge la télécommande Bluetooth `Xiaomi RC Consumer Control` de référence ; il n’est pas annoncé comme universel.
+
+Voir [`tools/input-bridge/README.md`](tools/input-bridge/README.md) pour la compilation, la sécurité, le dépannage et toutes les commandes.
 
 ## Vérifier et signer une release
 

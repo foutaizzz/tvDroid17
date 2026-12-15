@@ -419,6 +419,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (event.getKeyCode() == KeyEvent.KEYCODE_SETTINGS || event.getKeyCode() == KeyEvent.KEYCODE_MENU) {
+            if (ShellKeyBridge.isActive()) return false;
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) toggleControlPanel();
             return true;
         }
@@ -429,6 +430,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         // Other firmware versions deliver Source directly to the foreground activity.
         if (event.getKeyCode() == KeyEvent.KEYCODE_TV_INPUT) {
+            if (ShellKeyBridge.isActive()) return false;
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
                 toggleInputs();
             }

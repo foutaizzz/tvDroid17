@@ -35,7 +35,19 @@ La référence fonctionnelle est le commit `20d1c7b`. La version 1.8 doit conser
 - Les autres services d’accessibilité déjà activés restent présents après un retour à l’accueil et une réinstallation.
 - Les entrées HDMI/AV, la pastille bleue et le libellé débordant sont inchangés.
 - Le centre de contrôle ouvre les mêmes pages système et internes.
-- Le volume simple et l’appui long conservent leur comportement.
+- En mode standard, SET et INPUT conservent leur comportement. Le mode ADB optionnel ajoute la répétition native du volume sur la télécommande Bluetooth de référence.
+- SET et INPUT conservent leur comportement pendant et après l’utilisation du volume.
+
+## Mode ADB optionnel
+
+- `input-bridge.sh start` ou `input-bridge.ps1 -Action start` compile si nécessaire puis affiche le mode actif ; `status` confirme le démon et `InputFilterEnabled: false`, avec `SourceKeyService` toujours lié.
+- Les flèches, OK, Retour et Home répondent normalement via la télécommande virtuelle, sans changement de focus.
+- Un appui simple Volume +/− change un cran ; un maintien répète nativement jusqu’au relâchement dans les deux sens.
+- SET et INPUT ouvrent les bons panneaux sur l’accueil et au-dessus d’une application tierce, sans ouvrir les préférences Android natives.
+- Les bascules SET → INPUT et INPUT → SET ferment l’ancien panneau avant d’ouvrir le nouveau ; le même bouton ferme son panneau.
+- L’action d’alimentation du centre de contrôle reste disponible puisque le service d’accessibilité demeure lié.
+- `stop` libère la télécommande et réactive le filtre normal. Après arrêt brutal du démon, la reprise automatique a lieu dans les six secondes.
+- Après reboot, le démon reste arrêté tant que `start` n’est pas relancé : le fonctionnement standard reprend, sans panneau cassé ni télécommande bloquée.
 
 ## Économiseur
 
