@@ -104,10 +104,12 @@ public class RemoteControlsActivity extends Activity {
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         if (event.getKeyCode() == KeyEvent.KEYCODE_SETTINGS) {
-            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) finish();
+            if (ShellKeyBridge.isActive()) return false;
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) showPanel(false);
             return true;
         }
         if (event.getKeyCode() == KeyEvent.KEYCODE_TV_INPUT) {
+            if (ShellKeyBridge.isActive()) return false;
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) showPanel(true);
             return true;
         }

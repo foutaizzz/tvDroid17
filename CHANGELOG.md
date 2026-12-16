@@ -1,5 +1,16 @@
 # Changements
 
+## tvDroid 17 — 1.8
+
+Corrections du démarrage sans connexion et de l’appui long sur le volume.
+
+- Hors ligne, le voile noir disparaît après 1,5 seconde pour laisser le dock, les applications et les commandes utilisables sans artwork.
+- Avec Internet, la révélation reste synchronisée avec la première frame complète ; un échec réseau ne peut plus bloquer l’accueil indéfiniment.
+- Le slider se charge automatiquement au retour de la connexion.
+- Un mode ADB optionnel restaure le maintien natif de Volume +/− tout en conservant SET/INPUT : une télécommande virtuelle identique réinjecte les touches ordinaires et seules SET/INPUT sont consommées avant Android. Scripts Linux/macOS et PowerShell de build, démarrage, arrêt et statut.
+- `ShellKeyBridge` est protégé par `INJECT_EVENTS`, conserve le service d’accessibilité lié pour l’action d’alimentation et réactive automatiquement le filtre normal si le démon ADB s’arrête.
+- Montée de l’outillage : AGP 8.13.2 et Gradle 8.13, toujours avec JDK 17.
+
 ## tvDroid 17 — 1.7
 
 Cas limites d’overlay, concurrence et durée maximale des requêtes, sans changement visuel attendu.

@@ -86,6 +86,9 @@
                 android:resource="@xml/source_key_service" />
         </service>
 
+        <receiver android:name=".ShellKeyBridge" android:exported="true"
+            android:permission="android.permission.INJECT_EVENTS" />
+
         <!-- Re-binds the accessibility service (SET/INPUT keys) after boot or our own reinstall,
              because some firmwares drop it on those events. -->
         <receiver android:name=".A11yRebinder" android:exported="true">

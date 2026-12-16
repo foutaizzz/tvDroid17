@@ -1,6 +1,7 @@
 # ===== Build outputs =====
 build/
 app/build/
+tools/input-bridge/build/
 .gradle/
 *.apk
 *.aar

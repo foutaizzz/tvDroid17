@@ -1,12 +1,12 @@
-# Validation manuelle de la version 1.7
+# Validation manuelle de la version 1.8
 
-La référence fonctionnelle est le commit `20d1c7b`. La version 1.7 doit conserver le même affichage et les mêmes comportements sur la Xiaomi de référence. Aucun test automatisé ne pilote la TV : cette checklist est validée visuellement, à données réseau comparables.
+La référence fonctionnelle est le commit `20d1c7b`. La version 1.8 doit conserver le même affichage et les mêmes comportements sur la Xiaomi de référence. Aucun test automatisé ne pilote la TV : cette checklist est validée visuellement, à données réseau comparables.
 
 ## Démarrage et accueil
 
-- Le voile noir reste présent jusqu’au premier artwork complet, puis l’artwork, le logo/titre, le dock et les commandes apparaissent ensemble.
-- Le réseau lent ou indisponible ne laisse pas l’accueil dans un état cassé.
-- Tant qu’aucune frame complète n’est disponible, le voile noir reste affiché, même après dix secondes ; la révélation n’a lieu qu’avec l’artwork, le logo/titre et le chrome prêts.
+- Avec Internet, le voile noir reste présent jusqu’au premier artwork complet, puis l’artwork, le logo/titre, le dock et les commandes apparaissent ensemble.
+- Sans Internet, le voile se retire après 1,5 seconde : le dock, les applications et les commandes restent utilisables sans artwork. Le slider apparaît automatiquement au retour de la connexion.
+- Si le réseau en ligne échoue avant la première frame, l’accueil devient utilisable au plus tard après dix secondes au lieu de rester bloqué sur noir.
 - Le Wi-Fi/Ethernet et l’heure sont corrects ; l’égaliseur n’apparaît que pendant une lecture extérieure.
 
 ## Dock et grille
@@ -35,7 +35,19 @@ La référence fonctionnelle est le commit `20d1c7b`. La version 1.7 doit conser
 - Les autres services d’accessibilité déjà activés restent présents après un retour à l’accueil et une réinstallation.
 - Les entrées HDMI/AV, la pastille bleue et le libellé débordant sont inchangés.
 - Le centre de contrôle ouvre les mêmes pages système et internes.
-- Le volume simple et l’appui long conservent leur comportement.
+- En mode standard, SET et INPUT conservent leur comportement. Le mode ADB optionnel ajoute la répétition native du volume sur la télécommande Bluetooth de référence.
+- SET et INPUT conservent leur comportement pendant et après l’utilisation du volume.
+
+## Mode ADB optionnel
+
+- `input-bridge.sh start` ou `input-bridge.ps1 -Action start` compile si nécessaire puis affiche le mode actif ; `status` confirme le démon et `InputFilterEnabled: false`, avec `SourceKeyService` toujours lié.
+- Les flèches, OK, Retour et Home répondent normalement via la télécommande virtuelle, sans changement de focus.
+- Un appui simple Volume +/− change un cran ; un maintien répète nativement jusqu’au relâchement dans les deux sens.
+- SET et INPUT ouvrent les bons panneaux sur l’accueil et au-dessus d’une application tierce, sans ouvrir les préférences Android natives.
+- Les bascules SET → INPUT et INPUT → SET ferment l’ancien panneau avant d’ouvrir le nouveau ; le même bouton ferme son panneau.
+- L’action d’alimentation du centre de contrôle reste disponible puisque le service d’accessibilité demeure lié.
+- `stop` libère la télécommande et réactive le filtre normal. Après arrêt brutal du démon, la reprise automatique a lieu dans les six secondes.
+- Après reboot, le démon reste arrêté tant que `start` n’est pas relancé : le fonctionnement standard reprend, sans panneau cassé ni télécommande bloquée.
 
 ## Économiseur
 
@@ -45,4 +57,4 @@ La référence fonctionnelle est le commit `20d1c7b`. La version 1.7 doit conser
 
 ## Mesures facultatives
 
-Comparer `dumpsys meminfo com.tvdroid17` et `dumpsys gfxinfo com.tvdroid17` à la référence, sans capture d’écran. Toute différence visuelle ou fonctionnelle bloque la publication de la 1.7.
+Comparer `dumpsys meminfo com.tvdroid17` et `dumpsys gfxinfo com.tvdroid17` à la référence, sans capture d’écran. Toute différence visuelle ou fonctionnelle bloque la publication de la 1.8.
