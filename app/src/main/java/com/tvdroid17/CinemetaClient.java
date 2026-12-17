@@ -181,6 +181,9 @@ final class CinemetaClient {
             if (!permitted) throw new IOException("Unsupported artwork source");
             HttpURLConnection connection = (HttpURLConnection) url.openConnection();
             activeConnection = connection;
+            // Same protection as TmdbHttpClient: bound the whole request, including the header
+            // wait, instead of relying only on socket timeouts and the read-loop deadline.
+            java.util.concurrent.ScheduledFuture<?> watchdog = HttpWatchdog.disconnectAfter(connection, 12_000L);
             try {
                 connection.setUseCaches(false);
                 connection.setInstanceFollowRedirects(false);
@@ -213,6 +216,7 @@ final class CinemetaClient {
                     return bytes.toByteArray();
                 }
             } finally {
+                watchdog.cancel(false);
                 connection.disconnect();
                 if (activeConnection == connection) activeConnection = null;
             }
