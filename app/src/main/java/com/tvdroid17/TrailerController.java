@@ -122,7 +122,12 @@ final class TrailerController {
         }
         if (item == lookupItem && lookup != null) return;
 
-        // The answer is cached for the next visit, so a slide change does not cancel the warm-up.
+        // Only the newest item's warm-up matters. Supersede any older request instead of letting
+        // it run: on a slow network the single worker would otherwise pile up one stale lookup
+        // per slide, delaying the current item's trailer and keeping the network busy on pause.
+        cancelLookup();
+        // Completed answers are cached for the next visit (see cacheResult); a superseded
+        // lookup is simply retried when its item comes back into focus.
         lookupItem = item;
         lookupDone = false;
         pendingKey = null;

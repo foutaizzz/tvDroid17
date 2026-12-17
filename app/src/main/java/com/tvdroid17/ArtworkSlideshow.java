@@ -10,6 +10,9 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -41,7 +44,13 @@ final class ArtworkSlideshow {
     private long nextDeadline;
     private boolean resumed, online, held;
     private Future<?> pending;
-    private Future<?> pendingDescription;
+    /**
+     * Description loads in flight or queued, keyed by their future. Only the latest one used
+     * to be tracked, so on a black-holing TMDB the single description thread piled up one task
+     * per slide: the queue grew without bound and every resume replayed stale work before the
+     * current slide's summary.
+     */
+    private final Map<Future<?>, String> descriptionTasks = new LinkedHashMap<>();
     private final Set<String> descriptionRequests = Collections.synchronizedSet(new HashSet<>());
     private final Runnable next = this::loadNext;
     private final Runnable descriptionFallback = this::applyDescriptionFallback;
@@ -253,8 +262,9 @@ final class ArtworkSlideshow {
         // The English summary stands in until the French one answers: it is only replaced when
         // the French text really arrives, and it is never left hidden.
         scheduleDescriptionFallback(item, fallback);
+        purgeDescriptionQueue();
         if (!descriptionRequests.add(key)) return;
-        pendingDescription = descriptionWorker.submit(() -> {
+        Future<?> task = descriptionWorker.submit(() -> {
             // A previous task may have left the thread interrupted: the flag is cleared, or
             // every socket read of this one would fail.
             Thread.interrupted();
@@ -268,6 +278,29 @@ final class ArtworkSlideshow {
                 descriptionRequests.remove(key);
             }
         });
+        descriptionTasks.put(task, key);
+    }
+
+    /**
+     * Drops queued description loads whose slide has passed, keeping the queue bounded to the
+     * running request plus the newest one. A running load is left to finish: its summary stays
+     * cached on its item, and updateDescription only applies it while that item is current.
+     * Keys of cancelled tasks are released so the item can be requested again on a later visit.
+     * Main thread only.
+     */
+    private void purgeDescriptionQueue() {
+        Iterator<Map.Entry<Future<?>, String>> tasks = descriptionTasks.entrySet().iterator();
+        while (tasks.hasNext()) {
+            Map.Entry<Future<?>, String> entry = tasks.next();
+            Future<?> task = entry.getKey();
+            if (task.isDone()) {
+                tasks.remove();
+            } else if (task.cancel(false)) {
+                // Never started: it will not remove its key in its own finally block.
+                descriptionRequests.remove(entry.getValue());
+                tasks.remove();
+            }
+        }
     }
 
     /**
@@ -291,10 +324,8 @@ final class ArtworkSlideshow {
     }
 
     private void cancelDescriptionLoads() {
-        if (pendingDescription != null) {
-            pendingDescription.cancel(true);
-            pendingDescription = null;
-        }
+        for (Future<?> task : descriptionTasks.keySet()) task.cancel(true);
+        descriptionTasks.clear();
         frenchDescriptions.cancel();
         descriptionRequests.clear();
         // The French summary is dropped: the English one takes over at once.
