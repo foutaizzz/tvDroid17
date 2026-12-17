@@ -20,7 +20,10 @@ android {
 
     buildTypes {
         release {
-            minifyEnabled false
+            // Debug stays unminified for readable stack traces; release is optimized by R8.
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
 
