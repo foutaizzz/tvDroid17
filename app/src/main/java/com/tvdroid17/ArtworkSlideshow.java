@@ -40,8 +40,7 @@ final class ArtworkSlideshow {
     private int position, generation, displayedPosition = -1, requestedPosition = -1;
     private int failedPosition = -1;
     private int consecutiveFailures;
-    private long remainingAutoAdvanceMs = INTERVAL_MS;
-    private long nextDeadline;
+    private final AutoAdvance autoAdvance = new AutoAdvance(INTERVAL_MS);
     private boolean resumed, online, held;
     private Future<?> pending;
     /**
@@ -110,13 +109,12 @@ final class ArtworkSlideshow {
             }
             return;
         }
-        if (selected && nextDeadline > 0L)
-            remainingAutoAdvanceMs = Math.max(0L, nextDeadline - SystemClock.elapsedRealtime());
+        if (selected) autoAdvance.hold(SystemClock.elapsedRealtime());
+        else autoAdvance.unschedule(autoAdvance.remainingMs());
         main.removeCallbacks(next);
-        nextDeadline = 0L;
         held = selected;
         if (selected) cancelPendingForSelection();
-        else if (resumed && online) postNext(remainingAutoAdvanceMs);
+        else if (resumed && online) postNext(autoAdvance.remainingMs());
     }
 
     private void cancelPendingForSelection() {
@@ -152,14 +150,12 @@ final class ArtworkSlideshow {
         requestedPosition = -1;
         failedPosition = -1;
         displayedPosition = -1;
-        remainingAutoAdvanceMs = INTERVAL_MS;
-        nextDeadline = 0L;
+        autoAdvance.reset();
         view.clear();
     }
 
     private void loadNext() {
-        nextDeadline = 0L;
-        remainingAutoAdvanceMs = INTERVAL_MS;
+        autoAdvance.reset();
         if (!resumed || !online || !ArtworkPolicy.canAutoAdvance(held)) return;
         loadSlot(position);
     }
@@ -216,9 +212,7 @@ final class ArtworkSlideshow {
                     // until another one is ready; pause/offline still release all artwork.
                     view.resolvePendingTitle();
                     consecutiveFailures++;
-                    // A missing poster must not hold the screen: try the next one every second.
-                    long retry = Math.min(1_000L, 1_000L << Math.min(4, consecutiveFailures - 1));
-                    scheduleNext(retry);
+                    scheduleNext(retryDelayMs());
                 });
             }
         });
@@ -243,16 +237,23 @@ final class ArtworkSlideshow {
         return client.catalogue();
     }
 
+    /**
+     * A missing poster must not hold the screen: the next title is tried every second. The
+     * historical exponential backoff was capped at its own 1 s base, so retries have always
+     * effectively been fixed at one second; keep that rhythm.
+     */
+    static long retryDelayMs() {
+        return 1_000L;
+    }
+
     private void scheduleNext(long delay) {
         main.removeCallbacks(next);
-        nextDeadline = 0L;
-        remainingAutoAdvanceMs = delay;
+        autoAdvance.unschedule(delay);
         if (ArtworkPolicy.canAutoAdvance(held) && resumed && online) postNext(delay);
     }
 
     private void postNext(long delay) {
-        remainingAutoAdvanceMs = delay;
-        nextDeadline = SystemClock.elapsedRealtime() + delay;
+        autoAdvance.schedule(delay, SystemClock.elapsedRealtime());
         main.postDelayed(next, delay);
     }
 

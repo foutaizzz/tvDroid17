@@ -41,7 +41,7 @@ final class TokenStore {
                 if (candidate.length() <= 0 || candidate.length() > MAX_BYTES) continue;
                 String value = new String(Files.readAllBytes(candidate.toPath()),
                         StandardCharsets.UTF_8).trim();
-                if (value.matches("[A-Za-z0-9._-]{20,400}")) {
+                if (isPlausibleToken(value)) {
                     cached = value;
                     return cached;
                 }
@@ -55,5 +55,10 @@ final class TokenStore {
 
     boolean isConfigured() {
         return !token().isEmpty();
+    }
+
+    /** A token is a short ASCII string; anything larger, empty or exotic is not one. */
+    static boolean isPlausibleToken(String value) {
+        return value != null && value.matches("[A-Za-z0-9._-]{20,400}");
     }
 }
