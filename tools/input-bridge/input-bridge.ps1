@@ -43,8 +43,10 @@ function Find-Ndk {
 
 function Build-Bridge {
     $ndkRoot = Find-Ndk
-    $compiler = Join-Path $ndkRoot 'toolchains/llvm/prebuilt/windows-x86_64/bin/armv7a-linux-androideabi26-clang.exe'
-    if (-not (Test-Path $compiler)) { throw "Compilateur NDK introuvable : $compiler" }
+    $compilerBase = Join-Path $ndkRoot 'toolchains/llvm/prebuilt/windows-x86_64/bin/armv7a-linux-androideabi26-clang'
+    $compiler = @('.exe', '.cmd') | ForEach-Object { "$compilerBase$_" } |
+        Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $compiler) { throw "Compilateur NDK introuvable : $compilerBase.exe" }
     New-Item -ItemType Directory -Force -Path (Split-Path $Binary) | Out-Null
     & $compiler -O2 -fPIE -pie -ffunction-sections -fdata-sections '-Wl,--gc-sections' `
         -Wall -Wextra -Werror -o $Binary $Source
