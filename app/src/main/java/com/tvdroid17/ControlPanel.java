@@ -334,24 +334,3 @@ final class ControlPanel {
 
     private int dp(float value) { return Math.round(value * density); }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

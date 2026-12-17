@@ -325,16 +325,3 @@ final class FrostedControls {
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
