@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * The hot titles of the day, from TMDB: the same idea as the "Hot Right Now" row of the
@@ -24,6 +26,13 @@ final class TrendingClient {
     private static final String BASE = "https://api.themoviedb.org/3";
     private static final int MAX_TITLES = 20;
     private static final int WORKERS = 5;
+    /**
+     * Whole-list budget. Each IMDb lookup has its own 12 s deadline plus one retry, so waiting
+     * for all twenty could take ~90 s on a degraded network before the first artwork frame.
+     * Past this budget the titles already resolved are used; the others are skipped exactly as
+     * if their own lookup had failed.
+     */
+    private static final long LOAD_DEADLINE_MS = 30_000L;
 
     private final TokenStore tokens;
     private final TmdbHttpClient http;
@@ -60,6 +69,7 @@ final class TrendingClient {
      * title, so they are fetched side by side.
      */
     List<ArtworkPolicy.Item> load() throws IOException {
+        final long deadline = System.nanoTime() + LOAD_DEADLINE_MS * 1_000_000L;
         JSONObject trending = request(BASE + "/trending/all/day?language=fr-FR");
         JSONArray results = trending.optJSONArray("results");
         if (results == null || results.length() == 0) throw new IOException("No trending titles");
@@ -83,7 +93,14 @@ final class TrendingClient {
         }
         List<ArtworkPolicy.Item> items = new ArrayList<>();
         for (int n = 0; n < titles.size(); n++) {
-            String identifier = awaitIdentifier(identifiers.get(n));
+            String identifier = awaitIdentifier(identifiers.get(n), deadline);
+            if (System.nanoTime() >= deadline) {
+                // Out of budget: stop the remaining lookups now instead of leaving them to
+                // finish their own deadlines in the background while the slideshow waits.
+                for (Future<String> pendingId : identifiers) pendingId.cancel(true);
+                http.cancel();
+                break;
+            }
             if (identifier == null || identifier.isEmpty()) continue;
             items.add(titles.get(n).toItem(identifier));
         }
@@ -92,8 +109,16 @@ final class TrendingClient {
     }
 
     static String awaitIdentifier(Future<String> future) throws IOException {
+        return awaitIdentifier(future, Long.MAX_VALUE);
+    }
+
+    /** Waits up to the shared list deadline; a lookup that misses it is skipped like a failure. */
+    static String awaitIdentifier(Future<String> future, long deadlineNanos) throws IOException {
         try {
-            return future.get();
+            return future.get(Math.max(1L, deadlineNanos - System.nanoTime()), TimeUnit.NANOSECONDS);
+        } catch (TimeoutException expired) {
+            future.cancel(true);
+            return "";
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new IOException("Cancelled", interrupted);

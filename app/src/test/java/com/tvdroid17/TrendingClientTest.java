@@ -49,6 +49,22 @@ public class TrendingClientTest {
         TrendingClient.awaitIdentifier(cancelled);
     }
 
+    @Test public void identifierWithinDeadlineIsReturned() throws Exception {
+        FutureTask<String> completed = new FutureTask<>(() -> "tt1234567");
+        completed.run();
+        assertEquals("tt1234567", TrendingClient.awaitIdentifier(
+                completed, System.nanoTime() + TimeUnit.SECONDS.toNanos(5)));
+    }
+
+    @Test public void expiredDeadlineSkipsAndCancelsTheLookup() throws Exception {
+        FutureTask<String> stuck = new FutureTask<>(() -> "tt1234567"); // never run: hangs forever
+        long start = System.nanoTime();
+        assertEquals("", TrendingClient.awaitIdentifier(stuck, System.nanoTime()));
+        assertTrue(stuck.isCancelled());
+        // The wait must return at once, not after the per-request network deadlines.
+        assertTrue(System.nanoTime() - start < TimeUnit.SECONDS.toNanos(5));
+    }
+
     private static final class FailingFuture implements Future<String> {
         private final Exception failure;
         FailingFuture(Exception failure) { this.failure = failure; }
