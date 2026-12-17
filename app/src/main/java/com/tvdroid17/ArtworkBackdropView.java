@@ -11,10 +11,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.SystemClock;
 import android.os.Handler;
 import android.os.Looper;
-import android.renderscript.Allocation;
-import android.renderscript.Element;
-import android.renderscript.RenderScript;
-import android.renderscript.ScriptIntrinsicBlur;
 import android.util.AttributeSet;
 import android.view.Gravity;
 import android.view.View;
@@ -463,28 +459,10 @@ public class ArtworkBackdropView extends FrameLayout {
         Canvas canvas = new Canvas(small);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         canvas.drawBitmap(source, null, new Rect(0, 0, width, height), paint);
-        RenderScript rs = null;
-        Allocation input = null, output = null;
-        ScriptIntrinsicBlur blur = null;
-        try {
-            rs = RenderScript.create(getContext().getApplicationContext());
-            input = Allocation.createFromBitmap(rs, small);
-            output = Allocation.createTyped(rs, input.getType());
-            blur = ScriptIntrinsicBlur.create(rs, Element.U8_4(rs));
-            blur.setRadius(25f);
-            blur.setInput(input);
-            blur.forEach(output);
-            output.copyTo(small);
-            return small;
-        } catch (RuntimeException unsupported) {
-            small.recycle();
-            throw unsupported;
-        } finally {
-            if (blur != null) blur.destroy();
-            if (input != null) input.destroy();
-            if (output != null) output.destroy();
-            if (rs != null) rs.destroy();
-        }
+        int[] pixels = BitmapPixels.read(small);
+        GaussianBlur.blur(pixels, width, height, 25f);
+        BitmapPixels.write(small, pixels);
+        return small;
     }
 
     void close() {

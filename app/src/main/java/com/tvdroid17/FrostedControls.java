@@ -12,10 +12,6 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
-import android.renderscript.Allocation;
-import android.renderscript.Element;
-import android.renderscript.RenderScript;
-import android.renderscript.ScriptIntrinsicBlur;
 import android.view.View;
 import java.util.ArrayList;
 import java.util.List;
@@ -31,9 +27,6 @@ final class FrostedControls {
     private long capturedFrame = -1, capturedContent = -1;
     private int rootWidth, rootHeight;
     private final int[] origin = new int[2];
-    private RenderScript script;
-    private Allocation input, output;
-    private ScriptIntrinsicBlur blur;
     private Canvas captureCanvas;
     private final List<Drawable> materials = new ArrayList<>();
     private int surfaceColor = 0xC91C1C1E;
@@ -105,18 +98,7 @@ final class FrostedControls {
         // preserve that visual radius while avoiding long UI-thread capture/blur stalls.
         int width = 240, height = Math.max(1, Math.round(width * rootHeight / (float) rootWidth));
         if (backdrop == null || backdrop.getWidth() != width || backdrop.getHeight() != height) {
-            releaseBlur();
             backdrop = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-            try {
-                script = RenderScript.create(root.getContext());
-                input = Allocation.createFromBitmap(script, backdrop);
-                output = Allocation.createTyped(script, input.getType());
-                blur = ScriptIntrinsicBlur.create(script, Element.U8_4(script));
-                blur.setRadius(3f);
-                blur.setInput(input);
-            } catch (RuntimeException unsupported) {
-                releaseBlur();
-            }
         }
         // The capture is drawn into another buffer: the renderer may still be drawing the
         // image published a frame ago, and drawing over it would tear the frosted surface.
@@ -125,27 +107,11 @@ final class FrostedControls {
         captureCanvas.drawColor(android.graphics.Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR);
         captureCanvas.scale(width / (float) rootWidth, height / (float) rootHeight);
         root.draw(captureCanvas);
-        try {
-            if (blur != null) {
-                input.copyFrom(target);
-                blur.forEach(output);
-                output.copyTo(target);
-            }
-        } catch (RuntimeException unsupported) {
-            releaseBlur();
-        }
+        int[] pixels = BitmapPixels.read(target);
+        GaussianBlur.blur(pixels, width, height, 3f);
+        BitmapPixels.write(target, pixels);
         backdrop = target;
         invalidateMaterials();
-    }
-
-    private void releaseBlur() {
-        if (blur != null) blur.destroy();
-        if (input != null) input.destroy();
-        if (output != null) output.destroy();
-        if (script != null) script.destroy();
-        blur = null;
-        input = output = null;
-        script = null;
     }
 
     /** Repaints the glass surfaces alone, without touching the rest of the window. */
@@ -179,7 +145,6 @@ final class FrostedControls {
     boolean hasBackdrop() { return backdrop != null; }
 
     void clear() {
-        releaseBlur();
         backdrop = null;
         previous = null;
         spare1 = spare2 = null;
