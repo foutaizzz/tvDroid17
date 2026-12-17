@@ -345,9 +345,11 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         return items.size();
     }
 
+    private final StableIds stableIds = new StableIds();
+
     @Override
     public long getItemId(int position) {
-        return items.get(position).component.flattenToShortString().hashCode();
+        return stableIds.idFor(items.get(position).component.flattenToShortString());
     }
 
     /** Stable key for the app at a position (its component), or null. */
