@@ -29,4 +29,16 @@ public class A11yRebinderTest {
         assertEquals(existing, A11yRebinder.withService(existing, TVDROID));
         assertEquals(existing, A11yRebinder.withService(existing + ":" + TVDROID, TVDROID));
     }
+
+    @Test public void withoutServiceRemovesEveryFormOfOurService() {
+        assertEquals("", A11yRebinder.withoutService(TVDROID, TVDROID));
+        assertEquals("", A11yRebinder.withoutService("com.tvdroid17/.SourceKeyService", TVDROID));
+        assertEquals("", A11yRebinder.withoutService(null, TVDROID));
+    }
+
+    @Test public void withoutServicePreservesOtherServices() {
+        String existing = "com.example/.TalkBack:org.example/.GestureService";
+        assertEquals(existing, A11yRebinder.withoutService(existing + ":" + TVDROID, TVDROID));
+        assertEquals(existing, A11yRebinder.withoutService("com.tvdroid17/.SourceKeyService:" + existing, TVDROID));
+    }
 }

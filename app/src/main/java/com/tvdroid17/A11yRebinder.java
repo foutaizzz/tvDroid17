@@ -23,13 +23,60 @@ import android.view.accessibility.AccessibilityManager;
 public class A11yRebinder extends BroadcastReceiver {
     private static final int MAX_TRIES = 6;
     private static final long RETRY_DELAY_MS = 1500L;
+    private static final long BOOT_SETTLE_MS = 5000L;
+    private static boolean rebindInFlight;
 
     @Override public void onReceive(Context context, Intent intent) {
         String action = intent.getAction();
-        if (Intent.ACTION_BOOT_COMPLETED.equals(action)
-                || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
+        if (Intent.ACTION_BOOT_COMPLETED.equals(action)) {
+            // The binding made early during boot leaves volume long-press repeats broken on
+            // the Xiaomi firmware; only a real rebind (what a reinstall does) restores them.
+            // Wait for the system to settle, then cycle the service once.
+            new Handler(Looper.getMainLooper()).postDelayed(
+                    () -> forceRebind(context.getApplicationContext()), BOOT_SETTLE_MS);
+        } else if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
             ensureBound(context.getApplicationContext(), 0);
         }
+    }
+
+    /** Reproduces the reinstall-time rebind: disable then re-enable our service so the
+     *  firmware rebuilds its key filtering, which restores volume key repeats. If the
+     *  service is not enabled at all, a plain re-assert is enough. */
+    static void forceRebind(Context context) {
+        if (rebindInFlight) return;
+        if (context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS)
+                != PackageManager.PERMISSION_GRANTED) return;
+        rebindInFlight = true;
+        android.util.Log.d("TvHomeKeys", "forceRebind");
+        String id = new ComponentName(context, SourceKeyService.class).flattenToString();
+        ContentResolver cr = context.getContentResolver();
+        String enabled;
+        try {
+            enabled = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+            if (!hasService(enabled, id)) {
+                rebindInFlight = false;
+                ensureBound(context);
+                return;
+            }
+            Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+                    withoutService(enabled, id));
+        } catch (SecurityException unavailable) {
+            rebindInFlight = false;
+            return;
+        }
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            try {
+                String current = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+                Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+                        withService(current, id));
+                Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1);
+            } catch (SecurityException unavailable) {
+                // ensureBound below re-asserts what it can.
+            }
+            rebindInFlight = false;
+            android.util.Log.d("TvHomeKeys", "forceRebind done");
+            ensureBound(context);
+        }, RETRY_DELAY_MS);
     }
 
     /** Re-assert the service if AccessibilityManager does not list it; retries a few times. */
@@ -58,6 +105,12 @@ public class A11yRebinder extends BroadcastReceiver {
 
     /** Adds our service without disabling any accessibility service already enabled by the user. */
     static String withService(String enabled, String id) {
+        String others = withoutService(enabled, id);
+        return others.isEmpty() ? id : others + ":" + id;
+    }
+
+    /** Removes every form of our service, keeping the other enabled services untouched. */
+    static String withoutService(String enabled, String id) {
         String shortId = shortForm(id);
         StringBuilder result = new StringBuilder();
         if (enabled != null) {
@@ -68,9 +121,17 @@ public class A11yRebinder extends BroadcastReceiver {
                 result.append(service);
             }
         }
-        if (result.length() > 0) result.append(':');
-        result.append(id);
         return result.toString();
+    }
+
+    private static boolean hasService(String enabled, String id) {
+        if (enabled == null) return false;
+        String shortId = shortForm(id);
+        for (String value : enabled.split(":")) {
+            String service = value.trim();
+            if (service.equals(id) || service.equals(shortId)) return true;
+        }
+        return false;
     }
 
     static String shortForm(String id) {

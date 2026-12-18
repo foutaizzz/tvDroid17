@@ -1,8 +1,13 @@
 package com.tvdroid17;
 
 import android.accessibilityservice.AccessibilityService;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.accessibilityservice.AccessibilityServiceInfo;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityEvent;
 
@@ -10,9 +15,23 @@ import android.view.accessibility.AccessibilityEvent;
  * No window content, text, account data, network access or direct shutdown command. */
 public class SourceKeyService extends AccessibilityService {
     private static SourceKeyService connected;
+    private boolean screenOnRegistered;
+    private final BroadcastReceiver screenOnReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            // Waking from standby breaks volume key repeats exactly like booting does:
+            // give the system a moment, then cycle the binding once.
+            new Handler(Looper.getMainLooper()).postDelayed(
+                    () -> A11yRebinder.forceRebind(SourceKeyService.this), 1500L);
+        }
+    };
 
     @Override protected void onServiceConnected() {
+        android.util.Log.d("TvHomeKeys", "service connected");
         connected = this;
+        if (!screenOnRegistered) {
+            registerReceiver(screenOnReceiver, new IntentFilter(Intent.ACTION_SCREEN_ON));
+            screenOnRegistered = true;
+        }
         refreshKeyFilter();
     }
 
@@ -30,6 +49,10 @@ public class SourceKeyService extends AccessibilityService {
     }
 
     @Override public void onDestroy() {
+        if (screenOnRegistered) {
+            unregisterReceiver(screenOnReceiver);
+            screenOnRegistered = false;
+        }
         if (connected == this) connected = null;
         super.onDestroy();
     }
@@ -41,6 +64,13 @@ public class SourceKeyService extends AccessibilityService {
     @Override
     protected boolean onKeyEvent(KeyEvent event) {
         if (ShellKeyBridge.isActive()) return false;
+        if (event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_UP
+                || event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            android.util.Log.d("TvHomeKeys", "volume action=" + event.getAction()
+                    + " repeat=" + event.getRepeatCount()
+                    + " deviceId=" + event.getDeviceId()
+                    + " eventTime=" + event.getEventTime());
+        }
         if (event.getKeyCode() == KeyEvent.KEYCODE_SETTINGS) {
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
                 // Overlay already open: cross-toggle or close. Else home panel, else overlay.
