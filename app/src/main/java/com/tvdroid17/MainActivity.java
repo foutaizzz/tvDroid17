@@ -362,7 +362,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (!homeResumed || startupCover == null) return;
         boolean hasFrame = artworkView.currentItem() != null;
         if (!StartupPolicy.canReveal(hasFrame, fallback) || (fallback && hasFrame)) return;
-        android.util.Log.d("TvHomeStartup", "reveal fallback=" + fallback + " hasFrame=" + hasFrame);
+        if (startupCover.getVisibility() == View.VISIBLE) {
+            android.util.Log.d("TvHomeStartup", "reveal fallback=" + fallback + " hasFrame=" + hasFrame);
+        }
         handler.removeCallbacks(startupCoverFallback);
         // Normal starts reveal the complete artwork and chrome together. Offline or after a
         // bounded network failure, the dock and controls remain usable without artwork.
