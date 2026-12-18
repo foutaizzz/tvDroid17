@@ -101,6 +101,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable startupCoverFallback = this::revealStartupFallback;
+    private boolean startupNetworkSeen;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -178,7 +179,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         });
         TextView btnWifi = findViewById(R.id.btnWifi);
         statusBar = new StatusBarController(this, btnWifi, findViewById(R.id.audioIndicator), handler,
-                () -> { if (artworkSlideshow != null) artworkSlideshow.setOnline(statusBar.hasInternet()); },
+                () -> {
+                    boolean online = statusBar.hasInternet();
+                    if (artworkSlideshow != null) artworkSlideshow.setOnline(online);
+                    if (online) onStartupNetworkReady();
+                },
                 () -> trailerController.hasActiveSurface());
 
         grid = findViewById(R.id.grid);
@@ -298,9 +303,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         dockScroll.onHomeResume();
         // Start networking while package illustrations are being loaded, without delaying first draw.
         boolean online = statusBar.hasInternet();
+        startupNetworkSeen |= online;
         artworkSlideshow.resume(online);
         handler.removeCallbacks(startupCoverFallback);
-        handler.postDelayed(startupCoverFallback, StartupPolicy.fallbackDelayMs(online));
+        // At boot Home resumes before the network is up. The short offline fallback would
+        // uncover a black screen seconds before the first artwork could even load, so until
+        // connectivity has been seen once, allow the full online load window instead.
+        long fallbackMs = StartupPolicy.fallbackDelayMs(online || !startupNetworkSeen);
+        android.util.Log.d("TvHomeStartup", "resume online=" + online
+                + " networkSeen=" + startupNetworkSeen + " fallbackMs=" + fallbackMs);
+        handler.postDelayed(startupCoverFallback, fallbackMs);
         statusBar.resumeAudio();
         // The system may have trimmed the dock blur while Home was hidden; recapture once visible.
         handler.postDelayed(() -> { if (dockDecoration != null) dockDecoration.refreshIfNeeded(); }, 500);
@@ -326,6 +338,18 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         });
     }
 
+    /** First connectivity of a cold start: give the artwork a full load window before the
+     *  bounded fallback is allowed to uncover the dock without it. */
+    private void onStartupNetworkReady() {
+        if (startupNetworkSeen) return;
+        startupNetworkSeen = true;
+        if (!homeResumed || startupCover == null || startupCover.getVisibility() != View.VISIBLE) return;
+        if (artworkView.currentItem() != null) return;
+        android.util.Log.d("TvHomeStartup", "network ready without frame: extending fallback");
+        handler.removeCallbacks(startupCoverFallback);
+        handler.postDelayed(startupCoverFallback, StartupPolicy.fallbackDelayMs(true));
+    }
+
     private void revealStartupContent() {
         revealStartupContent(false);
     }
@@ -338,6 +362,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (!homeResumed || startupCover == null) return;
         boolean hasFrame = artworkView.currentItem() != null;
         if (!StartupPolicy.canReveal(hasFrame, fallback) || (fallback && hasFrame)) return;
+        android.util.Log.d("TvHomeStartup", "reveal fallback=" + fallback + " hasFrame=" + hasFrame);
         handler.removeCallbacks(startupCoverFallback);
         // Normal starts reveal the complete artwork and chrome together. Offline or after a
         // bounded network failure, the dock and controls remain usable without artwork.
