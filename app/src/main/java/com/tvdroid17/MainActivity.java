@@ -104,6 +104,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable startupCoverFallback = this::revealStartupFallback;
     private boolean startupNetworkSeen;
+    private boolean coldStartRebindScheduled;
     private ProgressBar startupProgress;
     private ObjectAnimator startupProgressAnimator;
 
@@ -297,6 +298,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // The firmware can drop the accessibility service on reinstall/force-stop/reboot:
         // re-assert it (and verify via AccessibilityManager) every time Home comes back.
         A11yRebinder.ensureBound(this);
+        if (!coldStartRebindScheduled) {
+            coldStartRebindScheduled = true;
+            // Volume key repeats only recover after a genuine rebind (see A11yRebinder).
+            // BOOT_COMPLETED is not reliably delivered on this firmware, while the launcher
+            // always resumes at boot: schedule the cycle from the first resume instead.
+            handler.postDelayed(() -> A11yRebinder.forceRebind(this), 5000L);
+        }
         ScreensaverBacklight.restore(this);
         detailsController.update();
         artworkView.setBackdropBlurred(false);
