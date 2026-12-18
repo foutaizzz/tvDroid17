@@ -79,8 +79,17 @@
         </com.tvdroid17.SummaryScrollView>
         </LinearLayout>
     </FrameLayout>
-    <View android:id="@+id/startupCover" android:layout_width="match_parent"
+    <FrameLayout android:id="@+id/startupCover" android:layout_width="match_parent"
         android:layout_height="match_parent" android:background="#FF000000"
         android:visibility="visible" android:clickable="true" android:focusable="false"
-        android:importantForAccessibility="no" />
+        android:importantForAccessibility="no">
+        <ProgressBar android:id="@+id/startupProgress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="240dp" android:layout_height="3dp"
+            android:layout_gravity="center" android:layout_marginTop="64dp"
+            android:minHeight="3dp" android:maxHeight="3dp"
+            android:progress="0" android:max="100"
+            android:progressTint="#E6FFFFFF" android:progressBackgroundTint="#33FFFFFF"
+            android:indeterminate="false" android:contentDescription="@string/startup_progress" />
+    </FrameLayout>
 </FrameLayout>

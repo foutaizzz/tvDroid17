@@ -1,6 +1,7 @@
 package com.tvdroid17;
 
 import android.app.Activity;
+import android.animation.ObjectAnimator;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
@@ -22,6 +23,7 @@ import android.view.animation.AnimationUtils;
 import android.view.animation.LayoutAnimationController;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -102,6 +104,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable startupCoverFallback = this::revealStartupFallback;
     private boolean startupNetworkSeen;
+    private ProgressBar startupProgress;
+    private ObjectAnimator startupProgressAnimator;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -114,6 +118,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         disableSoundEffects(root);
         artworkView = findViewById(R.id.artwork);
         startupCover = findViewById(R.id.startupCover);
+        startupProgress = findViewById(R.id.startupProgress);
         artworkSlideshow = new ArtworkSlideshow(artworkView);
         artworkTarget = findViewById(R.id.artworkTarget);
         artworkDetails = findViewById(R.id.artworkDetails);
@@ -313,6 +318,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         android.util.Log.d("TvHomeStartup", "resume online=" + online
                 + " networkSeen=" + startupNetworkSeen + " fallbackMs=" + fallbackMs);
         handler.postDelayed(startupCoverFallback, fallbackMs);
+        // Mac-style loading bar on the black cover, only while the first frame is pending.
+        boolean awaitingFrame = artworkView.currentItem() == null;
+        startupProgress.setVisibility(awaitingFrame ? View.VISIBLE : View.INVISIBLE);
+        if (startupProgressAnimator != null) startupProgressAnimator.cancel();
+        if (awaitingFrame) {
+            startupProgress.setProgress(0);
+            startupProgressAnimator = ObjectAnimator.ofInt(startupProgress, "progress", 0, 90);
+            startupProgressAnimator.setDuration(fallbackMs);
+            startupProgressAnimator.setInterpolator(new android.view.animation.LinearInterpolator());
+            startupProgressAnimator.start();
+        }
         statusBar.resumeAudio();
         // The system may have trimmed the dock blur while Home was hidden; recapture once visible.
         handler.postDelayed(() -> { if (dockDecoration != null) dockDecoration.refreshIfNeeded(); }, 500);
@@ -364,7 +380,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (!StartupPolicy.canReveal(hasFrame, fallback) || (fallback && hasFrame)) return;
         if (startupCover.getVisibility() == View.VISIBLE) {
             android.util.Log.d("TvHomeStartup", "reveal fallback=" + fallback + " hasFrame=" + hasFrame);
+            startupProgress.setProgress(100);
         }
+        if (startupProgressAnimator != null) startupProgressAnimator.cancel();
         handler.removeCallbacks(startupCoverFallback);
         // Normal starts reveal the complete artwork and chrome together. Offline or after a
         // bounded network failure, the dock and controls remain usable without artwork.
@@ -398,6 +416,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (controlPanel != null) controlPanel.dismissForSwitch();
         artworkSlideshow.pause();
         handler.removeCallbacks(startupCoverFallback);
+        if (startupProgressAnimator != null) startupProgressAnimator.cancel();
         adapter.cancelPendingReload();
         trailerController.pause();
         statusBar.pauseWifi();
