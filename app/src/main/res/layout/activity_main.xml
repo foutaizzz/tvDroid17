@@ -83,15 +83,8 @@
         android:layout_height="match_parent" android:background="#FF000000"
         android:visibility="visible" android:clickable="true" android:focusable="false"
         android:importantForAccessibility="no">
-        <!-- Écran de chargement calqué sur le mock de référence (1920x1080, densité 2.0) :
-             logo blanc de 120x69 px centré, décalé de 35 px au-dessus du centre de l'écran ;
-             barre de 357x12 px ancrée en bas, à 116 px du bord bas. -->
-        <ImageView android:id="@+id/startupLogo"
-            android:layout_width="60dp" android:layout_height="wrap_content"
-            android:layout_gravity="center" android:adjustViewBounds="true"
-            android:src="@drawable/startup_logo"
-            android:translationY="-17.5dp"
-            android:importantForAccessibility="no" />
+        <!-- Barre de chargement calquée sur le mock de référence (1920x1080, densité 2.0) :
+             357x12 px ancrée en bas, à 116 px du bord bas. -->
         <ProgressBar android:id="@+id/startupProgress"
             style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="178.5dp" android:layout_height="6dp"

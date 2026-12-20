@@ -106,7 +106,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private boolean startupNetworkSeen;
     private boolean coldStartRebindScheduled;
     private ProgressBar startupProgress;
-    private ImageView startupLogo;
     private ObjectAnimator startupProgressAnimator;
     /** Loading screen gate: only a cold start and an exit from standby show it. */
     private boolean firstResumeDone;
@@ -148,7 +147,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         artworkView = findViewById(R.id.artwork);
         startupCover = findViewById(R.id.startupCover);
         startupProgress = findViewById(R.id.startupProgress);
-        startupLogo = findViewById(R.id.startupLogo);
         artworkSlideshow = new ArtworkSlideshow(artworkView);
         artworkTarget = findViewById(R.id.artworkTarget);
         artworkDetails = findViewById(R.id.artworkDetails);
@@ -391,10 +389,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         });
     }
 
-    /** Shows or hides the boot logo and loading bar on the cover. The bar climbs towards 90%
-     *  over the fallback window; revealStartupContent() finishes it at 100% before uncovering. */
+    /** Shows or hides the loading bar on the cover. The bar climbs towards 90% over the
+     *  fallback window; revealStartupContent() finishes it at 100% before uncovering. */
     private void startStartupLoading(boolean loading, long durationMs) {
-        startupLogo.setVisibility(loading ? View.VISIBLE : View.INVISIBLE);
         startupProgress.setVisibility(loading ? View.VISIBLE : View.INVISIBLE);
         if (startupProgressAnimator != null) startupProgressAnimator.cancel();
         if (!loading) return;
