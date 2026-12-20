@@ -106,7 +106,35 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private boolean startupNetworkSeen;
     private boolean coldStartRebindScheduled;
     private ProgressBar startupProgress;
+    private ImageView startupLogo;
     private ObjectAnimator startupProgressAnimator;
+    /** Loading screen gate: only a cold start and an exit from standby show it. */
+    private boolean firstResumeDone;
+    private boolean screenOffPending;
+    private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            String action = intent.getAction();
+            if (Intent.ACTION_SCREEN_OFF.equals(action)) {
+                screenOffPending = true;
+            } else if (Intent.ACTION_SCREEN_ON.equals(action) && homeResumed) {
+                // This firmware can keep Home resumed through standby: no onPause/onResume
+                // cycle happens, so run the exit-loading flow directly and reload the artwork
+                // to drive the reveal like any other resume.
+                screenOffPending = false;
+                android.util.Log.d("TvHomeStartup", "screen on while resumed: exit-standby loading");
+                startupCover.animate().cancel();
+                startupCover.setAlpha(1f);
+                startupCover.setVisibility(View.VISIBLE);
+                boolean online = statusBar.hasInternet();
+                artworkSlideshow.resume(online);
+                handler.removeCallbacks(startupCoverFallback);
+                long fallbackMs = StartupPolicy.fallbackDelayMs(online || !startupNetworkSeen);
+                handler.postDelayed(startupCoverFallback, fallbackMs);
+                startStartupLoading(true, fallbackMs);
+            }
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -120,6 +148,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         artworkView = findViewById(R.id.artwork);
         startupCover = findViewById(R.id.startupCover);
         startupProgress = findViewById(R.id.startupProgress);
+        startupLogo = findViewById(R.id.startupLogo);
         artworkSlideshow = new ArtworkSlideshow(artworkView);
         artworkTarget = findViewById(R.id.artworkTarget);
         artworkDetails = findViewById(R.id.artworkDetails);
@@ -290,6 +319,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         } else {
             registerReceiver(packagesChanged, packages);
         }
+        // Detect standby on this firmware: HOME can stay resumed through it, so the screen
+        // broadcast is the only reliable "exit from standby" signal.
+        IntentFilter screen = new IntentFilter();
+        screen.addAction(Intent.ACTION_SCREEN_OFF);
+        screen.addAction(Intent.ACTION_SCREEN_ON);
+        registerReceiver(screenReceiver, screen);
     }
 
     @Override
@@ -326,17 +361,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         android.util.Log.d("TvHomeStartup", "resume online=" + online
                 + " networkSeen=" + startupNetworkSeen + " fallbackMs=" + fallbackMs);
         handler.postDelayed(startupCoverFallback, fallbackMs);
-        // Mac-style loading bar on the black cover, only while the first frame is pending.
-        boolean awaitingFrame = artworkView.currentItem() == null;
-        startupProgress.setVisibility(awaitingFrame ? View.VISIBLE : View.INVISIBLE);
-        if (startupProgressAnimator != null) startupProgressAnimator.cancel();
-        if (awaitingFrame) {
-            startupProgress.setProgress(0);
-            startupProgressAnimator = ObjectAnimator.ofInt(startupProgress, "progress", 0, 90);
-            startupProgressAnimator.setDuration(fallbackMs);
-            startupProgressAnimator.setInterpolator(new android.view.animation.LinearInterpolator());
-            startupProgressAnimator.start();
-        }
+        // Loading screen (logo + bar) on the black cover: cold start and exit from standby only.
+        boolean loading = !firstResumeDone || screenOffPending;
+        firstResumeDone = true;
+        screenOffPending = false;
+        startStartupLoading(loading, fallbackMs);
         statusBar.resumeAudio();
         // The system may have trimmed the dock blur while Home was hidden; recapture once visible.
         handler.postDelayed(() -> { if (dockDecoration != null) dockDecoration.refreshIfNeeded(); }, 500);
@@ -360,6 +389,20 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 }
             });
         });
+    }
+
+    /** Shows or hides the boot logo and loading bar on the cover. The bar climbs towards 90%
+     *  over the fallback window; revealStartupContent() finishes it at 100% before uncovering. */
+    private void startStartupLoading(boolean loading, long durationMs) {
+        startupLogo.setVisibility(loading ? View.VISIBLE : View.INVISIBLE);
+        startupProgress.setVisibility(loading ? View.VISIBLE : View.INVISIBLE);
+        if (startupProgressAnimator != null) startupProgressAnimator.cancel();
+        if (!loading) return;
+        startupProgress.setProgress(0);
+        startupProgressAnimator = ObjectAnimator.ofInt(startupProgress, "progress", 0, 90);
+        startupProgressAnimator.setDuration(durationMs);
+        startupProgressAnimator.setInterpolator(new android.view.animation.LinearInterpolator());
+        startupProgressAnimator.start();
     }
 
     /** First connectivity of a cold start: give the artwork a full load window before the
@@ -447,6 +490,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         artworkSlideshow.close();
         artworkView.close();
         unregisterReceiver(packagesChanged);
+        unregisterReceiver(screenReceiver);
     }
 
     @Override
