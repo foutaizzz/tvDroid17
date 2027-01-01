@@ -119,12 +119,11 @@ final class FrostedControls {
                 // Publish the sharp capture rather than leaving the glass flat forever.
             }
             MAIN.post(() -> {
-                // A newer capture (or clear) superseded this one: the in-flight bitmap is
-                // never handed out by nextBuffer and nothing ever binds a shader to it.
-                if (sequence != captureSequence) {
-                    target.recycle();
-                    return;
-                }
+                // A newer capture (or clear) superseded this one. The target came from the spare
+                // pool and may alias a spare slot, so it is handed back to the garbage collector,
+                // never recycled: recycling it crashed the next capture with "Canvas: trying to
+                // use a recycled bitmap" and SIGABRT in the blur worker.
+                if (sequence != captureSequence) return;
                 captureInFlight = false;
                 backdrop = target;
                 invalidateMaterials();
