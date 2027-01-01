@@ -14,6 +14,8 @@ final class FrenchDescriptionClient {
     private static final String BASE = "https://api.themoviedb.org/3";
     private static final long FOUND_TTL = 30L * 24 * 60 * 60 * 1000;
     private static final long MISSING_TTL = 7L * 24 * 60 * 60 * 1000;
+    /** Hard cap on stored summaries; beyond it the oldest entries (by save time) are dropped. */
+    private static final int MAX_ENTRIES = 500;
 
     private final TokenStore tokens;
     private final TmdbHttpClient http;
@@ -107,26 +109,38 @@ final class FrenchDescriptionClient {
         return description;
     }
 
-    /** Drops entries whose TTL has passed; called on save so the store cannot grow without bound. */
+    /** Drops TTL-expired entries and, if the store still exceeds {@link #MAX_ENTRIES}, the oldest. */
     private void purgeExpired() {
         long now = System.currentTimeMillis();
         SharedPreferences.Editor editor = null;
+        java.util.Map<String, Long> saved = new java.util.HashMap<>();
         for (java.util.Map.Entry<String, ?> entry : cache.getAll().entrySet()) {
             Object value = entry.getValue();
-            if (!(value instanceof String)) {
-                if (editor == null) editor = cache.edit();
-                editor.remove(entry.getKey());
-                continue;
+            Long savedAt = null;
+            if (value instanceof String) {
+                try {
+                    JSONObject entryJson = new JSONObject((String) value);
+                    String description = entryJson.optString("description");
+                    long age = now - entryJson.optLong("savedAt", 0);
+                    long ttl = description.isEmpty() ? MISSING_TTL : FOUND_TTL;
+                    if (age >= 0 && age < ttl) savedAt = entryJson.optLong("savedAt", 0);
+                } catch (Exception invalid) { /* falls through: drop the entry below. */ }
             }
-            try {
-                JSONObject saved = new JSONObject((String) value);
-                String description = saved.optString("description");
-                long age = now - saved.optLong("savedAt", 0);
-                long ttl = description.isEmpty() ? MISSING_TTL : FOUND_TTL;
-                if (age < 0 || age >= ttl) throw new Exception("expired");
-            } catch (Exception expired) {
+            if (savedAt != null) {
+                saved.put(entry.getKey(), savedAt);
+            } else {
                 if (editor == null) editor = cache.edit();
                 editor.remove(entry.getKey());
+            }
+        }
+        if (saved.size() > MAX_ENTRIES) {
+            // Deterministic, cheap bound: keep the most recently saved summaries.
+            java.util.List<java.util.Map.Entry<String, Long>> byAge = new java.util.ArrayList<>(saved.entrySet());
+            byAge.sort(java.util.Comparator.comparingLong(java.util.Map.Entry::getValue));
+            int drop = saved.size() - MAX_ENTRIES;
+            for (int i = 0; i < drop; i++) {
+                if (editor == null) editor = cache.edit();
+                editor.remove(byAge.get(i).getKey());
             }
         }
         if (editor != null) editor.apply();
