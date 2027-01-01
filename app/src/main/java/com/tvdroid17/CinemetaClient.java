@@ -7,11 +7,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.time.Year;
@@ -22,8 +18,7 @@ final class CinemetaClient {
     private static final String BASE = "https://v3-cinemeta.strem.io";
     /** The panel is 1920x1080; backdrops are scaled to exactly that size. */
     private static final int SCREEN_WIDTH = 1920, SCREEN_HEIGHT = 1080;
-    private final java.util.Set<HttpURLConnection> activeConnections =
-            java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
+    private final HttpSupport http = new HttpSupport();
 
     static final class Frame {
         final String title;
@@ -161,7 +156,7 @@ final class CinemetaClient {
     }
 
     void cancel() {
-        for (HttpURLConnection connection : activeConnections) connection.disconnect();
+        http.cancel();
     }
 
     static Bitmap trimLogo(Bitmap logo) {
@@ -174,54 +169,21 @@ final class CinemetaClient {
     }
 
     private byte[] request(String address, boolean image, int limit) throws IOException {
-        for (int redirect = 0; redirect < 4; redirect++) {
-            if (Thread.currentThread().isInterrupted()) throw new IOException("Cancelled");
-            URL url = new URL(address);
-            boolean permitted = image ? ArtworkPolicy.isImageUrl(address) : ArtworkPolicy.isCatalogueUrl(address);
-            if (!permitted) throw new IOException("Unsupported artwork source");
-            HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-            activeConnections.add(connection);
-            // Same protection as TmdbHttpClient: bound the whole request, including the header
-            // wait, instead of relying only on socket timeouts and the read-loop deadline.
-            java.util.concurrent.ScheduledFuture<?> watchdog = HttpWatchdog.disconnectAfter(connection, 12_000L);
-            try {
-                connection.setUseCaches(false);
-                connection.setInstanceFollowRedirects(false);
-                connection.setConnectTimeout(4_000);
-                connection.setReadTimeout(6_000);
-                connection.setRequestProperty("Accept", image ? "image/*" : "application/json");
-                connection.setRequestProperty("Cache-Control", "no-store");
-                int status = connection.getResponseCode();
-                if (status >= 300 && status < 400) {
-                    String location = connection.getHeaderField("Location");
-                    if (location == null) throw new IOException("Invalid redirect");
-                    address = new URL(url, location).toString();
-                    continue;
-                }
-                if (status != 200) throw new IOException("Artwork HTTP " + status);
-                String mime = connection.getContentType();
-                if (image && (mime == null || !mime.startsWith("image/"))) throw new IOException("Not an image");
-                if (connection.getContentLengthLong() > limit) throw new IOException("Response too large");
-                try (InputStream input = connection.getInputStream();
-                     ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
-                    byte[] buffer = new byte[16_384];
-                    int count;
-                    long deadline = System.nanoTime() + 12_000_000_000L;
-                    while ((count = input.read(buffer)) != -1) {
-                        if (Thread.currentThread().isInterrupted()) throw new IOException("Cancelled");
-                        if (bytes.size() + count > limit || System.nanoTime() > deadline)
-                            throw new IOException("Response limit exceeded");
-                        bytes.write(buffer, 0, count);
-                    }
-                    return bytes.toByteArray();
-                }
-            } finally {
-                watchdog.cancel(false);
-                connection.disconnect();
-                activeConnections.remove(connection);
-            }
-        }
-        throw new IOException("Too many redirects");
+        boolean permitted = image ? ArtworkPolicy.isImageUrl(address) : ArtworkPolicy.isCatalogueUrl(address);
+        if (!permitted) throw new IOException("Unsupported artwork source");
+        HttpSupport.Options options = HttpSupport.Options.of("Artwork")
+                .deadline(12_000)
+                .maxBytes(limit)
+                .accept(image ? "image/*" : "application/json")
+                .connectMax(4_000)
+                .readMax(6_000)
+                // Redirects are followed manually and every hop (including the first) must be permitted.
+                .guard(url -> image ? ArtworkPolicy.isImageUrl(url) : ArtworkPolicy.isCatalogueUrl(url));
+        HttpSupport.Response response = http.execute(address, options);
+        if (response.status != 200) throw new IOException("Artwork HTTP " + response.status);
+        String mime = response.contentType;
+        if (image && (mime == null || !mime.startsWith("image/"))) throw new IOException("Not an image");
+        return response.bytes;
     }
 
     private static Bitmap decode(byte[] bytes, int width, int height, boolean alpha) throws IOException {
