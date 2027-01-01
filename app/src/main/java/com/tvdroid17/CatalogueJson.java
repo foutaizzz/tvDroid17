@@ -24,6 +24,10 @@ final class CatalogueJson {
                         item.getString("name"), item.getString("background"), item.optString("logo"),
                         item.optString("genres"), item.optString("description"));
                 value.tmdbId = item.optString("tmdbId", "");
+                // Entries without an IMDb id cannot drive the detail view, the trailer or the
+                // French summary, so they are dropped here. Both catalogue sources only ever
+                // write tt-prefixed ids (see TrendingClient.toItem and CinemetaClient), so this
+                // only filters a corrupt or hand-edited cache.
                 if (ArtworkPolicy.hasDetail(value) && ArtworkPolicy.isImageUrl(value.background)) items.add(value);
             }
         } catch (Exception invalid) {

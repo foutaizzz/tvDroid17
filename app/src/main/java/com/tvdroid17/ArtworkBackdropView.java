@@ -447,7 +447,7 @@ public class ArtworkBackdropView extends FrameLayout {
                     notifyVisualChanged();
                 });
             });
-        } catch (java.util.concurrent.RejectedExecutionException closed) {
+        } catch (java.util.concurrent.RejectedExecutionException rejected) {
             layer.blurring = false;
         }
     }

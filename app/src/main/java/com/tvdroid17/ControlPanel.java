@@ -16,7 +16,9 @@ import android.widget.TextView;
 /** Separate glass controls matching the asymmetric tvOS reference, without an enclosing card. */
 final class ControlPanel {
     static final int POWER = 0, SETTINGS = 1, WIFI = 2, AUDIO = 3, TIMER = 4,
-            DEVICES = 5, CAPTIONS = 6, SOURCES = 7, APPS = 8, HOME = 9, CONTROL = 10,
+            DEVICES = 5, CAPTIONS = 6, SOURCES = 7, APPS = 8, CONTROL = 10,
+            // Index 9 is intentionally unused: the former HOME tile was removed from the panel.
+            // No link may point at it, or requestFocus() would crash on a null button.
             APP_INFO = 11; // not a visible tile: long-press on APPS opens the focused app's details
     private final Activity activity;
     private final float density;
@@ -24,7 +26,8 @@ final class ControlPanel {
     private final PopupWindow popup;
     private final FrameLayout sheet;
     private final FrameLayout controls;
-    private final View[] buttons = new View[12];
+    // Slots 0..CONTROL; index 9 stays null (see above) and APP_INFO is an action slot, not a tile.
+    private final View[] buttons = new View[APP_INFO];
     private final FrostedControls glass;
     private final boolean ownsGlass;
     private ArtworkBackdropView artwork;

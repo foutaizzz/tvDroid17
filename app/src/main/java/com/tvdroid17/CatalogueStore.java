@@ -10,7 +10,7 @@ final class CatalogueStore {
     private static final long AGE = 86_400_000L;
     private final SharedPreferences preferences;
     CatalogueStore(Context context) {
-        // v4 invalidates the Cinemeta catalogues: the list is now the hot titles of TMDB.
+        // v6 invalidates the older Cinemeta catalogues: the list is now the hot titles of TMDB.
         preferences = context.getSharedPreferences("cinemeta_catalogue_v6", Context.MODE_PRIVATE);
     }
     long age() { return Math.max(0, System.currentTimeMillis() - preferences.getLong("time", 0)); }

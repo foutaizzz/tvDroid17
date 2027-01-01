@@ -64,7 +64,7 @@ final class FrenchDescriptionClient {
             // English summary of the catalogue.
             try {
                 JSONObject translations = request(BASE + "/" + kind + "/" + match.optInt("id") + "/translations");
-                String french = parseFrenchOverview(translations.toString(), "");
+                String french = parseFrenchOverview(translations, "");
                 if (!french.isEmpty()) return saveCache(key, french);
             } catch (IOException unavailable) {
                 if (Thread.currentThread().isInterrupted()) throw unavailable;
@@ -81,7 +81,7 @@ final class FrenchDescriptionClient {
     /** The French summary of a title, by its TMDB identifier. */
     private String frenchOverview(String kind, int tmdbId) throws IOException {
         JSONObject translations = request(BASE + "/" + kind + "/" + tmdbId + "/translations");
-        return parseFrenchOverview(translations.toString(), "");
+        return parseFrenchOverview(translations, "");
     }
 
     private String readCache(String key) {
@@ -100,10 +100,36 @@ final class FrenchDescriptionClient {
 
     private String saveCache(String key, String description) {
         try {
+            purgeExpired();
             cache.edit().putString(key, new JSONObject().put("description", description)
                     .put("savedAt", System.currentTimeMillis()).toString()).apply();
         } catch (Exception ignored) { /* A cache failure must not hide a valid description. */ }
         return description;
+    }
+
+    /** Drops entries whose TTL has passed; called on save so the store cannot grow without bound. */
+    private void purgeExpired() {
+        long now = System.currentTimeMillis();
+        SharedPreferences.Editor editor = null;
+        for (java.util.Map.Entry<String, ?> entry : cache.getAll().entrySet()) {
+            Object value = entry.getValue();
+            if (!(value instanceof String)) {
+                if (editor == null) editor = cache.edit();
+                editor.remove(entry.getKey());
+                continue;
+            }
+            try {
+                JSONObject saved = new JSONObject((String) value);
+                String description = saved.optString("description");
+                long age = now - saved.optLong("savedAt", 0);
+                long ttl = description.isEmpty() ? MISSING_TTL : FOUND_TTL;
+                if (age < 0 || age >= ttl) throw new Exception("expired");
+            } catch (Exception expired) {
+                if (editor == null) editor = cache.edit();
+                editor.remove(entry.getKey());
+            }
+        }
+        if (editor != null) editor.apply();
     }
 
     private JSONObject request(String address) throws IOException {
@@ -112,7 +138,15 @@ final class FrenchDescriptionClient {
 
     static String parseFrenchOverview(String body, String fallback) {
         try {
-            JSONArray translations = new JSONObject(body).optJSONArray("translations");
+            return parseFrenchOverview(new JSONObject(body), fallback);
+        } catch (Exception invalid) {
+            return fallback;
+        }
+    }
+
+    static String parseFrenchOverview(JSONObject root, String fallback) {
+        try {
+            JSONArray translations = root.optJSONArray("translations");
             if (translations == null) return fallback;
             String anyFrench = "";
             for (int n = 0; n < translations.length(); n++) {

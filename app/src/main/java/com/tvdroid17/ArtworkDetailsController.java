@@ -57,7 +57,6 @@ final class ArtworkDetailsController {
         details.setVisibility(hadFocus && !controlsVisible ? View.VISIBLE : View.INVISIBLE);
         target.setVisibility(available ? (controlsVisible ? View.INVISIBLE : View.VISIBLE) : View.GONE);
         target.setFocusable(available && !controlsVisible);
-        if (controlsVisible) details.setVisibility(View.INVISIBLE);
         if (available) target.setContentDescription(item.title);
         else if (hadFocus) focusFallback.run();
         if (!available) return;

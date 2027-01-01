@@ -32,6 +32,11 @@ final class TokenStore {
         };
     }
 
+    /** Test seam: the token files, in priority order. */
+    TokenStore(File... candidates) {
+        this.candidates = candidates;
+    }
+
     /** The token, or an empty string when the television has none. */
     String token() {
         if (cached != null) return cached;

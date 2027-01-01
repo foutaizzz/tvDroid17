@@ -30,11 +30,24 @@ final class TmdbHttpClient {
         this.deadlineMs = deadlineMs;
     }
 
+    /** HTTP error status; 4xx responses are definitive and are never retried. */
+    static final class HttpStatusException extends IOException {
+        final int status;
+        HttpStatusException(int status) {
+            super("TMDB HTTP " + status);
+            this.status = status;
+        }
+    }
+
     JSONObject get(String address) throws IOException {
         if (Thread.currentThread().isInterrupted()) throw new IOException("Cancelled");
         try {
             return open(address);
         } catch (IOException failed) {
+            // A client error (bad token, unknown title) would fail identically on retry.
+            if (failed instanceof HttpStatusException
+                    && ((HttpStatusException) failed).status >= 400
+                    && ((HttpStatusException) failed).status < 500) throw failed;
             if (Thread.currentThread().isInterrupted()) throw failed;
             return open(address);
         }
@@ -61,7 +74,7 @@ final class TmdbHttpClient {
             connection.setRequestProperty("Authorization", "Bearer " + token.get());
             connection.setRequestProperty("Cache-Control", "no-store");
             int status = connection.getResponseCode();
-            if (status != HttpURLConnection.HTTP_OK) throw new IOException("TMDB HTTP " + status);
+            if (status != HttpURLConnection.HTTP_OK) throw new HttpStatusException(status);
             if (connection.getContentLengthLong() > MAX_RESPONSE) throw new IOException("TMDB response too large");
             try (InputStream input = connection.getInputStream();
                     ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {

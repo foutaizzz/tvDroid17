@@ -22,7 +22,8 @@ final class CinemetaClient {
     private static final String BASE = "https://v3-cinemeta.strem.io";
     /** The panel is 1920x1080; backdrops are scaled to exactly that size. */
     private static final int SCREEN_WIDTH = 1920, SCREEN_HEIGHT = 1080;
-    private volatile HttpURLConnection activeConnection;
+    private final java.util.Set<HttpURLConnection> activeConnections =
+            java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
 
     static final class Frame {
         final String title;
@@ -160,8 +161,7 @@ final class CinemetaClient {
     }
 
     void cancel() {
-        HttpURLConnection connection = activeConnection;
-        if (connection != null) connection.disconnect();
+        for (HttpURLConnection connection : activeConnections) connection.disconnect();
     }
 
     static Bitmap trimLogo(Bitmap logo) {
@@ -180,7 +180,7 @@ final class CinemetaClient {
             boolean permitted = image ? ArtworkPolicy.isImageUrl(address) : ArtworkPolicy.isCatalogueUrl(address);
             if (!permitted) throw new IOException("Unsupported artwork source");
             HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-            activeConnection = connection;
+            activeConnections.add(connection);
             // Same protection as TmdbHttpClient: bound the whole request, including the header
             // wait, instead of relying only on socket timeouts and the read-loop deadline.
             java.util.concurrent.ScheduledFuture<?> watchdog = HttpWatchdog.disconnectAfter(connection, 12_000L);
@@ -218,7 +218,7 @@ final class CinemetaClient {
             } finally {
                 watchdog.cancel(false);
                 connection.disconnect();
-                if (activeConnection == connection) activeConnection = null;
+                activeConnections.remove(connection);
             }
         }
         throw new IOException("Too many redirects");

@@ -93,11 +93,14 @@ final class TrendingClient {
         }
         List<ArtworkPolicy.Item> items = new ArrayList<>();
         for (int n = 0; n < titles.size(); n++) {
-            String identifier = awaitIdentifier(identifiers.get(n), deadline);
+            Future<String> awaiting = identifiers.get(n);
+            String identifier = awaitIdentifier(awaiting, deadline);
+            synchronized (this) { pending.remove(awaiting); }
             if (System.nanoTime() >= deadline) {
                 // Out of budget: stop the remaining lookups now instead of leaving them to
                 // finish their own deadlines in the background while the slideshow waits.
                 for (Future<String> pendingId : identifiers) pendingId.cancel(true);
+                synchronized (this) { pending.removeAll(identifiers); }
                 http.cancel();
                 break;
             }

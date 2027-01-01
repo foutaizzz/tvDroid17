@@ -59,4 +59,4 @@ sha256sum app/build/outputs/apk/release/tvDroid17-v1.8.apk
 ```
 
 - Vérifier que les commandes d’installation du README correspondent à cette version.
-- Ne jamais joindre le keystore, le fichier `release-password.txt`, le jeton TMDB ou une clé ADB à une release.
+- Ne jamais joindre le keystore, le mot de passe du keystore (fichier ou variable contenant TVDROID17_STOREPASS/KEYPASS), le jeton TMDB ou une clé ADB à une release.

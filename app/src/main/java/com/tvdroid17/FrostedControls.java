@@ -120,8 +120,11 @@ final class FrostedControls {
             }
             MAIN.post(() -> {
                 // A newer capture (or clear) superseded this one: the in-flight bitmap is
-                // never handed out by nextBuffer, so dropping it is safe.
-                if (sequence != captureSequence) return;
+                // never handed out by nextBuffer and nothing ever binds a shader to it.
+                if (sequence != captureSequence) {
+                    target.recycle();
+                    return;
+                }
                 captureInFlight = false;
                 backdrop = target;
                 invalidateMaterials();
@@ -197,6 +200,8 @@ final class FrostedControls {
     void clear() {
         ++captureSequence; // an in-flight blur must not republish a cleared backdrop
         captureInFlight = false;
+        // The published bitmaps are intentionally not recycled: the render thread may
+        // still be drawing them from commands queued before this clear.
         backdrop = null;
         previous = null;
         spare1 = spare2 = null;
@@ -241,10 +246,9 @@ final class FrostedControls {
             // drawBitmap(bitmap, src, dst) would: canvas = scale * bitmap + offset.
             float kx = dst.width() / src.width();
             float ky = dst.height() / src.height();
-            matrix.setValues(new float[]{
-                    kx, 0f, dst.left - kx * src.left,
-                    0f, ky, dst.top - ky * src.top,
-                    0f, 0f, 1f});
+            matrix.reset();
+            matrix.setScale(kx, ky);
+            matrix.postTranslate(dst.left - kx * src.left, dst.top - ky * src.top);
             shader.setLocalMatrix(matrix);
         }
     }

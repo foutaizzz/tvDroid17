@@ -41,7 +41,7 @@ install_status=0
 install_output="$(tv "pm install -r /data/local/tmp/tvdroid17.apk" 2>&1)" || install_status=$?
 printf '%s\n' "$install_output"
 tv "rm -f /data/local/tmp/tvdroid17.apk" >/dev/null 2>&1 || true
-if [ "$install_status" -ne 0 ] || ! printf '%s' "$install_output" | grep -q 'Success'; then
+if [ "$install_status" -ne 0 ] || ! printf '%s' "$install_output" | grep -qi 'Success'; then
   printf '%s\n' "APK installation failed; Home and the stock launcher were left unchanged." >&2
   exit 1
 fi
