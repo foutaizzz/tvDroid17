@@ -53,10 +53,11 @@ if ($LASTEXITCODE -ne 0 -or -not ($installOutput | Select-String -SimpleMatch 'S
 
 $secureOutput = & $adb shell pm grant com.tvdroid17 android.permission.WRITE_SECURE_SETTINGS 2>&1
 Assert-NoAdbError $secureOutput 'WRITE_SECURE_SETTINGS could not be granted; Home was left unchanged'
-# Some permissions do not exist on every supported Android version.
-& $adb shell pm grant com.tvdroid17 android.permission.ACCESS_FINE_LOCATION 2>$null
-& $adb shell pm grant com.tvdroid17 android.permission.ACCESS_COARSE_LOCATION 2>$null
-& $adb shell pm grant com.tvdroid17 android.permission.NEARBY_WIFI_DEVICES 2>$null
+# Some permissions do not exist on every supported Android version (NEARBY_WIFI_DEVICES needs API 33+),
+# and under ErrorActionPreference=Stop a missing permission would abort the whole install.
+foreach ($permission in @('ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION', 'NEARBY_WIFI_DEVICES')) {
+    try { & $adb shell pm grant com.tvdroid17 "android.permission.$permission" 2>$null } catch { }
+}
 
 # Rebind and verify SET/INPUT before changing Home.
 $a11y = 0
