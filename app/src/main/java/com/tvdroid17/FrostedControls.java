@@ -12,17 +12,27 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
-import android.renderscript.Allocation;
-import android.renderscript.Element;
-import android.renderscript.RenderScript;
-import android.renderscript.ScriptIntrinsicBlur;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /** A small RAM-only backdrop shared by the separate glass controls; never saved. */
 final class FrostedControls {
     static final int CONTROL_BUTTON_TINT = 0xF00B0C08;
+    /** The view draw stays on the UI thread; only the blur runs here, off the critical path. */
+    private static final ExecutorService BLUR_WORKER = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "glass-blur");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    // All fields below are UI-thread only; the worker touches just its capture's bitmap.
+    private int captureSequence;
+    private boolean captureInFlight;
     private Bitmap backdrop;
     private Bitmap previous;
     private Bitmap spare1, spare2;
@@ -31,9 +41,6 @@ final class FrostedControls {
     private long capturedFrame = -1, capturedContent = -1;
     private int rootWidth, rootHeight;
     private final int[] origin = new int[2];
-    private RenderScript script;
-    private Allocation input, output;
-    private ScriptIntrinsicBlur blur;
     private Canvas captureCanvas;
     private final List<Drawable> materials = new ArrayList<>();
     private int surfaceColor = 0xC91C1C1E;
@@ -50,7 +57,8 @@ final class FrostedControls {
                 // It needs both endpoints, just like the dock that was already visible.
                 View outgoing = artwork.previousSnapshotSource();
                 if (outgoing != null && outgoing.getWidth() > 0 && outgoing.getHeight() > 0) {
-                    capture(outgoing);
+                    // Synchronous: keepAsPrevious() must copy the blurred outgoing frame.
+                    captureSynchronously(outgoing);
                     keepAsPrevious();
                 }
             }
@@ -97,27 +105,54 @@ final class FrostedControls {
     }
 
     void capture(View root) {
+        Bitmap target = drawCapture(root);
+        if (target == null) return;
+        final int sequence = ++captureSequence;
+        captureInFlight = true;
+        final int width = target.getWidth(), height = target.getHeight();
+        BLUR_WORKER.execute(() -> {
+            try {
+                int[] pixels = BitmapPixels.read(target);
+                GaussianBlur.blur(pixels, width, height, 3f);
+                BitmapPixels.write(target, pixels);
+            } catch (RuntimeException | OutOfMemoryError failed) {
+                // Publish the sharp capture rather than leaving the glass flat forever.
+            }
+            MAIN.post(() -> {
+                // A newer capture (or clear) superseded this one. The target came from the spare
+                // pool and may alias a spare slot, so it is handed back to the garbage collector,
+                // never recycled: recycling it crashed the next capture with "Canvas: trying to
+                // use a recycled bitmap" and SIGABRT in the blur worker.
+                if (sequence != captureSequence) return;
+                captureInFlight = false;
+                backdrop = target;
+                invalidateMaterials();
+            });
+        });
+    }
+
+    /** Rare path, a control centre opened mid-fade: the previous frame is needed at once. */
+    private void captureSynchronously(View root) {
+        Bitmap target = drawCapture(root);
+        if (target == null) return;
+        int[] pixels = BitmapPixels.read(target);
+        GaussianBlur.blur(pixels, target.getWidth(), target.getHeight(), 3f);
+        BitmapPixels.write(target, pixels);
+        ++captureSequence; // supersede any in-flight capture
+        captureInFlight = false;
+        backdrop = target;
+        invalidateMaterials();
+    }
+
+    /** UI thread only: draws the view into a rotated buffer, or returns null before layout. */
+    private Bitmap drawCapture(View root) {
         rootWidth = root.getWidth();
         rootHeight = root.getHeight();
-        if (rootWidth == 0 || rootHeight == 0) return;
+        if (rootWidth == 0 || rootHeight == 0) return null;
         root.getLocationOnScreen(origin);
         // The material is already blurred over ~40 screen pixels. Quarter as many samples
         // preserve that visual radius while avoiding long UI-thread capture/blur stalls.
         int width = 240, height = Math.max(1, Math.round(width * rootHeight / (float) rootWidth));
-        if (backdrop == null || backdrop.getWidth() != width || backdrop.getHeight() != height) {
-            releaseBlur();
-            backdrop = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-            try {
-                script = RenderScript.create(root.getContext());
-                input = Allocation.createFromBitmap(script, backdrop);
-                output = Allocation.createTyped(script, input.getType());
-                blur = ScriptIntrinsicBlur.create(script, Element.U8_4(script));
-                blur.setRadius(3f);
-                blur.setInput(input);
-            } catch (RuntimeException unsupported) {
-                releaseBlur();
-            }
-        }
         // The capture is drawn into another buffer: the renderer may still be drawing the
         // image published a frame ago, and drawing over it would tear the frosted surface.
         Bitmap target = nextBuffer(width, height);
@@ -125,27 +160,7 @@ final class FrostedControls {
         captureCanvas.drawColor(android.graphics.Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR);
         captureCanvas.scale(width / (float) rootWidth, height / (float) rootHeight);
         root.draw(captureCanvas);
-        try {
-            if (blur != null) {
-                input.copyFrom(target);
-                blur.forEach(output);
-                output.copyTo(target);
-            }
-        } catch (RuntimeException unsupported) {
-            releaseBlur();
-        }
-        backdrop = target;
-        invalidateMaterials();
-    }
-
-    private void releaseBlur() {
-        if (blur != null) blur.destroy();
-        if (input != null) input.destroy();
-        if (output != null) output.destroy();
-        if (script != null) script.destroy();
-        blur = null;
-        input = output = null;
-        script = null;
+        return target;
     }
 
     /** Repaints the glass surfaces alone, without touching the rest of the window. */
@@ -178,8 +193,14 @@ final class FrostedControls {
 
     boolean hasBackdrop() { return backdrop != null; }
 
+    /** True while a capture's blur has not been published: callers must not retry captures. */
+    boolean capturePending() { return captureInFlight; }
+
     void clear() {
-        releaseBlur();
+        ++captureSequence; // an in-flight blur must not republish a cleared backdrop
+        captureInFlight = false;
+        // The published bitmaps are intentionally not recycled: the render thread may
+        // still be drawing them from commands queued before this clear.
         backdrop = null;
         previous = null;
         spare1 = spare2 = null;
@@ -224,10 +245,9 @@ final class FrostedControls {
             // drawBitmap(bitmap, src, dst) would: canvas = scale * bitmap + offset.
             float kx = dst.width() / src.width();
             float ky = dst.height() / src.height();
-            matrix.setValues(new float[]{
-                    kx, 0f, dst.left - kx * src.left,
-                    0f, ky, dst.top - ky * src.top,
-                    0f, 0f, 1f});
+            matrix.reset();
+            matrix.setScale(kx, ky);
+            matrix.postTranslate(dst.left - kx * src.left, dst.top - ky * src.top);
             shader.setLocalMatrix(matrix);
         }
     }
@@ -325,16 +345,3 @@ final class FrostedControls {
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-

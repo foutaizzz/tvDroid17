@@ -23,7 +23,10 @@ if (-not $env:JAVA_HOME -or -not (Test-Path "$env:JAVA_HOME\bin\java.exe")) {
 }
 $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { "$env:LOCALAPPDATA\Android\Sdk" }
 # Always refresh the machine-specific path: the project may have been copied from Linux or another PC.
-"sdk.dir=$($sdk -replace '\\', '/')" | Out-File -Encoding ascii local.properties
+# UTF-8 without BOM: an ASCII-only write would corrupt a non-ASCII SDK path, Out-File -Encoding utf8 adds a BOM.
+# A Java properties file treats ':' and '\' specially, so escape both (lint checks this too).
+$sdkProperties = $sdk -replace '\\', '/' -replace ':', '\:'
+[System.IO.File]::WriteAllText((Join-Path (Get-Location) 'local.properties'), "sdk.dir=$sdkProperties`n")
 
 .\gradlew.bat assembleDebug -q --console=plain
 if ($LASTEXITCODE -ne 0) { throw 'Gradle build failed' }
@@ -31,7 +34,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Gradle build failed' }
 $apk = 'app\build\outputs\apk\debug\app-debug.apk'
 $adb = Join-Path $sdk 'platform-tools\adb.exe'
 if (-not (Test-Path $adb)) { throw "Android SDK adb not found at $adb" }
-& $adb connect "$TvHost`:5555"
+& $adb connect $(if ($TvHost -match ':') { $TvHost } else { "$TvHost`:5555" })
 if ($LASTEXITCODE -ne 0) { throw 'Could not connect to the TV over ADB' }
 
 function Assert-NoAdbError([object[]]$Output, [string]$Message) {

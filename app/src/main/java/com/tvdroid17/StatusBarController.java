@@ -108,6 +108,7 @@ final class StatusBarController {
 
     void resumeWifi() {
         updateWifiLabel();
+        handler.removeCallbacks(minuteTick);
         handler.postDelayed(minuteTick, MINUTE_MS);
     }
 

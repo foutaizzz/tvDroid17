@@ -20,10 +20,23 @@ KEY_ALIAS="${TVDROID17_KEY_ALIAS:-tvdroid17}"
 : "${TVDROID17_STOREPASS:?set TVDROID17_STOREPASS for this signing session}"
 export TVDROID17_KEYPASS="${TVDROID17_KEYPASS:-$TVDROID17_STOREPASS}"
 [ -f "$KEYSTORE" ] || { printf 'Keystore not found: %s\n' "$KEYSTORE" >&2; exit 1; }
+# Refuse a keystore inside the repository: it would be committed by a careless `git add -A`.
+KEYSTORE_DIR="$(cd "$(dirname "$KEYSTORE")" && pwd -P)"
+case "$KEYSTORE_DIR" in
+  "$(pwd -P)"|"$(pwd -P)"/*) printf 'Keystore must live outside the repository: %s\n' "$KEYSTORE" >&2; exit 1 ;;
+esac
 APKSIGNER="${APKSIGNER:-}"
 if [ -z "$APKSIGNER" ]; then
-  for candidate in "$ANDROID_HOME"/build-tools/*/apksigner; do
-    [ -x "$candidate" ] && APKSIGNER="$candidate"
+  # Pick the highest build-tools version by numeric fields, not alphabetical order
+  # (alphabetical would rank 8.0.0 above 34.0.0).
+  best_key=""
+  for dir in "$ANDROID_HOME"/build-tools/*/; do
+    v="$(basename "$dir")"
+    key="$(printf '%s' "$v" | awk -F. '{ printf "%03d%03d%03d", $1+0, $2+0, $3+0 }')"
+    if [ -x "${dir}apksigner" ] && { [ -z "$best_key" ] || [ "$key" \> "$best_key" ]; }; then
+      APKSIGNER="${dir}apksigner"
+      best_key="$key"
+    fi
   done
 fi
 [ -n "$APKSIGNER" ] && [ -x "$APKSIGNER" ] || { printf '%s\n' 'apksigner not found in the Android SDK' >&2; exit 1; }

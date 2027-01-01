@@ -1,6 +1,7 @@
 package com.tvdroid17;
 
 import android.app.Activity;
+import android.animation.ObjectAnimator;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
@@ -15,23 +16,20 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
-import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.AnimationUtils;
 import android.view.animation.LayoutAnimationController;
-import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
-import java.util.ArrayList;
-import java.util.Collections;
 
 /**
  * tvOS style home with a pinned dock, app grid and local tile focus scaling.
@@ -105,6 +103,37 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable startupCoverFallback = this::revealStartupFallback;
+    private boolean startupNetworkSeen;
+    private boolean coldStartRebindScheduled;
+    private ProgressBar startupProgress;
+    private ObjectAnimator startupProgressAnimator;
+    /** Loading screen gate: only a cold start and an exit from standby show it. */
+    private boolean firstResumeDone;
+    private boolean screenOffPending;
+    private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            String action = intent.getAction();
+            if (Intent.ACTION_SCREEN_OFF.equals(action)) {
+                screenOffPending = true;
+            } else if (Intent.ACTION_SCREEN_ON.equals(action) && homeResumed) {
+                // This firmware can keep Home resumed through standby: no onPause/onResume
+                // cycle happens, so run the exit-loading flow directly and reload the artwork
+                // to drive the reveal like any other resume.
+                screenOffPending = false;
+                android.util.Log.d("TvHomeStartup", "screen on while resumed: exit-standby loading");
+                startupCover.animate().cancel();
+                startupCover.setAlpha(1f);
+                startupCover.setVisibility(View.VISIBLE);
+                boolean online = statusBar.hasInternet();
+                artworkSlideshow.resume(online);
+                handler.removeCallbacks(startupCoverFallback);
+                long fallbackMs = StartupPolicy.fallbackDelayMs(online || !startupNetworkSeen);
+                handler.postDelayed(startupCoverFallback, fallbackMs);
+                startStartupLoading(true, fallbackMs);
+            }
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -117,6 +146,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         disableSoundEffects(root);
         artworkView = findViewById(R.id.artwork);
         startupCover = findViewById(R.id.startupCover);
+        startupProgress = findViewById(R.id.startupProgress);
         artworkSlideshow = new ArtworkSlideshow(artworkView);
         artworkTarget = findViewById(R.id.artworkTarget);
         artworkDetails = findViewById(R.id.artworkDetails);
@@ -182,7 +212,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         });
         TextView btnWifi = findViewById(R.id.btnWifi);
         statusBar = new StatusBarController(this, btnWifi, findViewById(R.id.audioIndicator), handler,
-                () -> { if (artworkSlideshow != null) artworkSlideshow.setOnline(statusBar.hasInternet()); },
+                () -> {
+                    boolean online = statusBar.hasInternet();
+                    if (artworkSlideshow != null) artworkSlideshow.setOnline(online);
+                    if (online) onStartupNetworkReady();
+                },
                 () -> trailerController.hasActiveSurface());
 
         grid = findViewById(R.id.grid);
@@ -283,6 +317,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         } else {
             registerReceiver(packagesChanged, packages);
         }
+        // Detect standby on this firmware: HOME can stay resumed through it, so the screen
+        // broadcast is the only reliable "exit from standby" signal.
+        IntentFilter screen = new IntentFilter();
+        screen.addAction(Intent.ACTION_SCREEN_OFF);
+        screen.addAction(Intent.ACTION_SCREEN_ON);
+        registerReceiver(screenReceiver, screen);
     }
 
     @Override
@@ -291,6 +331,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // The firmware can drop the accessibility service on reinstall/force-stop/reboot:
         // re-assert it (and verify via AccessibilityManager) every time Home comes back.
         A11yRebinder.ensureBound(this);
+        if (!coldStartRebindScheduled) {
+            coldStartRebindScheduled = true;
+            // Volume key repeats only recover after a genuine rebind (see A11yRebinder).
+            // BOOT_COMPLETED is not reliably delivered on this firmware, while the launcher
+            // always resumes at boot: schedule the cycle from the first resume instead.
+            handler.postDelayed(() -> A11yRebinder.forceRebind(this), 5000L);
+        }
         ScreensaverBacklight.restore(this);
         detailsController.update();
         artworkView.setBackdropBlurred(false);
@@ -302,9 +349,21 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         dockScroll.onHomeResume();
         // Start networking while package illustrations are being loaded, without delaying first draw.
         boolean online = statusBar.hasInternet();
+        startupNetworkSeen |= online;
         artworkSlideshow.resume(online);
         handler.removeCallbacks(startupCoverFallback);
-        handler.postDelayed(startupCoverFallback, StartupPolicy.fallbackDelayMs(online));
+        // At boot Home resumes before the network is up. The short offline fallback would
+        // uncover a black screen seconds before the first artwork could even load, so until
+        // connectivity has been seen once, allow the full online load window instead.
+        long fallbackMs = StartupPolicy.fallbackDelayMs(online || !startupNetworkSeen);
+        android.util.Log.d("TvHomeStartup", "resume online=" + online
+                + " networkSeen=" + startupNetworkSeen + " fallbackMs=" + fallbackMs);
+        handler.postDelayed(startupCoverFallback, fallbackMs);
+        // Loading screen (logo + bar) on the black cover: cold start and exit from standby only.
+        boolean loading = !firstResumeDone || screenOffPending;
+        firstResumeDone = true;
+        screenOffPending = false;
+        startStartupLoading(loading, fallbackMs);
         statusBar.resumeAudio();
         // The system may have trimmed the dock blur while Home was hidden; recapture once visible.
         handler.postDelayed(() -> { if (dockDecoration != null) dockDecoration.refreshIfNeeded(); }, 500);
@@ -330,6 +389,31 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         });
     }
 
+    /** Shows or hides the loading bar on the cover. The bar climbs towards 90% over the
+     *  fallback window; revealStartupContent() finishes it at 100% before uncovering. */
+    private void startStartupLoading(boolean loading, long durationMs) {
+        startupProgress.setVisibility(loading ? View.VISIBLE : View.INVISIBLE);
+        if (startupProgressAnimator != null) startupProgressAnimator.cancel();
+        if (!loading) return;
+        startupProgress.setProgress(0);
+        startupProgressAnimator = ObjectAnimator.ofInt(startupProgress, "progress", 0, 90);
+        startupProgressAnimator.setDuration(durationMs);
+        startupProgressAnimator.setInterpolator(new android.view.animation.LinearInterpolator());
+        startupProgressAnimator.start();
+    }
+
+    /** First connectivity of a cold start: give the artwork a full load window before the
+     *  bounded fallback is allowed to uncover the dock without it. */
+    private void onStartupNetworkReady() {
+        if (startupNetworkSeen) return;
+        startupNetworkSeen = true;
+        if (!homeResumed || startupCover == null || startupCover.getVisibility() != View.VISIBLE) return;
+        if (artworkView.currentItem() != null) return;
+        android.util.Log.d("TvHomeStartup", "network ready without frame: extending fallback");
+        handler.removeCallbacks(startupCoverFallback);
+        handler.postDelayed(startupCoverFallback, StartupPolicy.fallbackDelayMs(true));
+    }
+
     private void revealStartupContent() {
         revealStartupContent(false);
     }
@@ -342,6 +426,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (!homeResumed || startupCover == null) return;
         boolean hasFrame = artworkView.currentItem() != null;
         if (!StartupPolicy.canReveal(hasFrame, fallback) || (fallback && hasFrame)) return;
+        if (startupCover.getVisibility() == View.VISIBLE) {
+            android.util.Log.d("TvHomeStartup", "reveal fallback=" + fallback + " hasFrame=" + hasFrame);
+            startupProgress.setProgress(100);
+        }
+        if (startupProgressAnimator != null) startupProgressAnimator.cancel();
         handler.removeCallbacks(startupCoverFallback);
         // Normal starts reveal the complete artwork and chrome together. Offline or after a
         // bounded network failure, the dock and controls remain usable without artwork.
@@ -375,6 +464,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (controlPanel != null) controlPanel.dismissForSwitch();
         artworkSlideshow.pause();
         handler.removeCallbacks(startupCoverFallback);
+        if (startupProgressAnimator != null) startupProgressAnimator.cancel();
         adapter.cancelPendingReload();
         trailerController.pause();
         statusBar.pauseWifi();
@@ -397,6 +487,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         artworkSlideshow.close();
         artworkView.close();
         unregisterReceiver(packagesChanged);
+        unregisterReceiver(screenReceiver);
     }
 
     @Override

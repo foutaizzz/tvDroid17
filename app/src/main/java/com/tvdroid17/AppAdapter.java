@@ -345,9 +345,11 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         return items.size();
     }
 
+    private final StableIds stableIds = new StableIds();
+
     @Override
     public long getItemId(int position) {
-        return items.get(position).component.flattenToShortString().hashCode();
+        return stableIds.idFor(items.get(position).component.flattenToShortString());
     }
 
     /** Stable key for the app at a position (its component), or null. */
@@ -364,20 +366,12 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         return -1;
     }
 
-    String labelAt(int position) {
-        return position >= 0 && position < items.size() ? items.get(position).label : "";
-    }
-
     /** Package of the app at a position, or null. */
     String pkgAt(int position) {
         return position >= 0 && position < items.size() ? items.get(position).pkg : null;
     }
 
     // ---- move mode (long press) -------------------------------------------------
-
-    int getEditingPosition() {
-        return editingPosition;
-    }
 
     void setEditingPosition(int position) {
         editingPosition = position;

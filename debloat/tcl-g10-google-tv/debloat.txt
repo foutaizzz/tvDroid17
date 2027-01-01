@@ -17,7 +17,7 @@
 # - Disabling dreamx leaves screensaver_components pointing at it. Switch to the AOSP fallback with
 #   tools/tv.py 'settings put secure screensaver_components com.android.dreams.basic/.Colors'
 # - screencap writes an empty file while Live TV/HDMI is on screen. Press Home first.
-# - The Google TV promo banner is drawn by launcherx itself, so only launcher/ removes it.
+# - The Google TV promo banner is drawn by launcherx itself, so only tvDroid 17 removes it.
 
 # TCL content, ads and promos
 com.tcl.tv.plus                        # TCL TV+ content app

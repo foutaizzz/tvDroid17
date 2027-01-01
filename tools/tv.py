@@ -31,6 +31,10 @@ def get_signer():
     os.makedirs(KEYDIR, exist_ok=True)
     if not os.path.exists(KEY):
         keygen(KEY)
+        try:
+            os.chmod(KEY, 0o600)  # the ADB private key must not be world-readable
+        except OSError:
+            pass  # best effort on filesystems without POSIX permissions
     with open(KEY) as f:
         priv = f.read()
     with open(KEY + ".pub") as f:

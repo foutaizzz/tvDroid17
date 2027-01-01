@@ -7,9 +7,10 @@ import org.junit.Test;
 
 public class StartupPolicyTest {
     @Test public void offlineFallbackIsShortAndAlwaysBounded() {
-        assertTrue(StartupPolicy.fallbackDelayMs(false) > 0);
-        assertTrue(StartupPolicy.fallbackDelayMs(false) <= 1_500L);
-        assertTrue(StartupPolicy.fallbackDelayMs(true) <= 10_000L);
+        // The offline bound is load-bearing (Home must reveal chrome without artwork): lock the
+        // exact values instead of only upper bounds.
+        org.junit.Assert.assertEquals(1_500L, StartupPolicy.fallbackDelayMs(false));
+        org.junit.Assert.assertEquals(10_000L, StartupPolicy.fallbackDelayMs(true));
     }
 
     @Test public void completeFrameRevealsImmediatelyAndFallbackOnlyWithoutIt() {

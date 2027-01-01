@@ -21,8 +21,10 @@ fi
 : "${ANDROID_HOME:?no Android SDK found; set ANDROID_HOME}"
 export ANDROID_HOME ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
 # local.properties points at this machine's SDK, so always rewrite it: a copy carried over from
-# another machine (e.g. a Windows path) would point nowhere and break the build.
-printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
+# another machine (e.g. a Windows path) would point nowhere and break the build. A Java
+# properties file treats ':' and '\' specially, so escape both (lint checks this too).
+esdk="$(printf '%s' "$ANDROID_HOME" | sed -e 's/\\/\\\\/g' -e 's/:/\\:/g')"
+printf 'sdk.dir=%s\n' "$esdk" > local.properties
 ./gradlew assembleDebug -q --console=plain
 # Picks a Python that can import the ADB modules (workspace venv first) and explains how to
 # install them if none can.
@@ -41,7 +43,7 @@ install_status=0
 install_output="$(tv "pm install -r /data/local/tmp/tvdroid17.apk" 2>&1)" || install_status=$?
 printf '%s\n' "$install_output"
 tv "rm -f /data/local/tmp/tvdroid17.apk" >/dev/null 2>&1 || true
-if [ "$install_status" -ne 0 ] || ! printf '%s' "$install_output" | grep -q 'Success'; then
+if [ "$install_status" -ne 0 ] || ! printf '%s' "$install_output" | grep -qi 'Success'; then
   printf '%s\n' "APK installation failed; Home and the stock launcher were left unchanged." >&2
   exit 1
 fi

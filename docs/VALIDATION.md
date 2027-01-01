@@ -5,7 +5,9 @@ La référence fonctionnelle est le commit `20d1c7b`. La version 1.8 doit conser
 ## Démarrage et accueil
 
 - Avec Internet, le voile noir reste présent jusqu’au premier artwork complet, puis l’artwork, le logo/titre, le dock et les commandes apparaissent ensemble.
+- Au démarrage et en sortie de veille uniquement, le voile noir affiche la barre de chargement calquée sur la référence Apple : 178,5×6 dp ancrée à 58 dp du bord bas, centrée — piste gris #6C6C6C, remplissage #EBEBEB, extrémités arrondies. La barre progresse puis atteint 100 % et disparaît avec le voile ; aucun autre moment (retour depuis une app, rechargement) ne doit l’afficher.
 - Sans Internet, le voile se retire après 1,5 seconde : le dock, les applications et les commandes restent utilisables sans artwork. Le slider apparaît automatiquement au retour de la connexion.
+- Au démarrage de la TV, l'accueil revient souvent avant que le réseau soit validé : tant qu'aucune connexion n'a été vue depuis le lancement de l'accueil, le délai de repli est celui du cas en ligne (dix secondes) et il repart à l'arrivée du réseau. Le dock ne doit donc pas apparaître sur fond noir juste avant le premier artwork ; le repli borné reste inchangé dès qu'une connexion a déjà été vue.
 - Si le réseau en ligne échoue avant la première frame, l’accueil devient utilisable au plus tard après dix secondes au lieu de rester bloqué sur noir.
 - Le Wi-Fi/Ethernet et l’heure sont corrects ; l’égaliseur n’apparaît que pendant une lecture extérieure.
 

@@ -60,7 +60,8 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
 
     /** Recaptures the dock blur when the artwork is showing but the glass was cleared (memory trim). */
     void refreshIfNeeded() {
-        if (artwork.currentItem() != null && !glass.hasBackdrop()) onArtworkChanged();
+        if (artwork.currentItem() != null && !glass.hasBackdrop() && !glass.capturePending())
+            onArtworkChanged();
     }
 
     @Override public void getItemOffsets(@NonNull Rect outRect, @NonNull View view,
@@ -82,7 +83,8 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
         // Safety net: if a capture was missed (e.g. backdrop released while Home was hidden and
         // no artwork event fired since), recapture now instead of staying flat until navigation.
         refreshIfNeeded();
-        if (artwork.currentItem() != null && !glass.hasBackdrop() && grid != null)
+        if (artwork.currentItem() != null && !glass.hasBackdrop() && grid != null
+                && !glass.capturePending())
             grid.post(this::refreshIfNeeded); // capture could not run yet (not laid out): retry next frame
         boolean any = false;
         for (int i = 0; i < parent.getChildCount(); i++) {

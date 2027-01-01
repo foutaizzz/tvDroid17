@@ -14,6 +14,8 @@ final class FrenchDescriptionClient {
     private static final String BASE = "https://api.themoviedb.org/3";
     private static final long FOUND_TTL = 30L * 24 * 60 * 60 * 1000;
     private static final long MISSING_TTL = 7L * 24 * 60 * 60 * 1000;
+    /** Hard cap on stored summaries; beyond it the oldest entries (by save time) are dropped. */
+    private static final int MAX_ENTRIES = 500;
 
     private final TokenStore tokens;
     private final TmdbHttpClient http;
@@ -64,7 +66,7 @@ final class FrenchDescriptionClient {
             // English summary of the catalogue.
             try {
                 JSONObject translations = request(BASE + "/" + kind + "/" + match.optInt("id") + "/translations");
-                String french = parseFrenchOverview(translations.toString(), "");
+                String french = parseFrenchOverview(translations, "");
                 if (!french.isEmpty()) return saveCache(key, french);
             } catch (IOException unavailable) {
                 if (Thread.currentThread().isInterrupted()) throw unavailable;
@@ -81,7 +83,7 @@ final class FrenchDescriptionClient {
     /** The French summary of a title, by its TMDB identifier. */
     private String frenchOverview(String kind, int tmdbId) throws IOException {
         JSONObject translations = request(BASE + "/" + kind + "/" + tmdbId + "/translations");
-        return parseFrenchOverview(translations.toString(), "");
+        return parseFrenchOverview(translations, "");
     }
 
     private String readCache(String key) {
@@ -100,10 +102,48 @@ final class FrenchDescriptionClient {
 
     private String saveCache(String key, String description) {
         try {
+            purgeExpired();
             cache.edit().putString(key, new JSONObject().put("description", description)
                     .put("savedAt", System.currentTimeMillis()).toString()).apply();
         } catch (Exception ignored) { /* A cache failure must not hide a valid description. */ }
         return description;
+    }
+
+    /** Drops TTL-expired entries and, if the store still exceeds {@link #MAX_ENTRIES}, the oldest. */
+    private void purgeExpired() {
+        long now = System.currentTimeMillis();
+        SharedPreferences.Editor editor = null;
+        java.util.Map<String, Long> saved = new java.util.HashMap<>();
+        for (java.util.Map.Entry<String, ?> entry : cache.getAll().entrySet()) {
+            Object value = entry.getValue();
+            Long savedAt = null;
+            if (value instanceof String) {
+                try {
+                    JSONObject entryJson = new JSONObject((String) value);
+                    String description = entryJson.optString("description");
+                    long age = now - entryJson.optLong("savedAt", 0);
+                    long ttl = description.isEmpty() ? MISSING_TTL : FOUND_TTL;
+                    if (age >= 0 && age < ttl) savedAt = entryJson.optLong("savedAt", 0);
+                } catch (Exception invalid) { /* falls through: drop the entry below. */ }
+            }
+            if (savedAt != null) {
+                saved.put(entry.getKey(), savedAt);
+            } else {
+                if (editor == null) editor = cache.edit();
+                editor.remove(entry.getKey());
+            }
+        }
+        if (saved.size() > MAX_ENTRIES) {
+            // Deterministic, cheap bound: keep the most recently saved summaries.
+            java.util.List<java.util.Map.Entry<String, Long>> byAge = new java.util.ArrayList<>(saved.entrySet());
+            byAge.sort(java.util.Comparator.comparingLong(java.util.Map.Entry::getValue));
+            int drop = saved.size() - MAX_ENTRIES;
+            for (int i = 0; i < drop; i++) {
+                if (editor == null) editor = cache.edit();
+                editor.remove(byAge.get(i).getKey());
+            }
+        }
+        if (editor != null) editor.apply();
     }
 
     private JSONObject request(String address) throws IOException {
@@ -112,7 +152,15 @@ final class FrenchDescriptionClient {
 
     static String parseFrenchOverview(String body, String fallback) {
         try {
-            JSONArray translations = new JSONObject(body).optJSONArray("translations");
+            return parseFrenchOverview(new JSONObject(body), fallback);
+        } catch (Exception invalid) {
+            return fallback;
+        }
+    }
+
+    static String parseFrenchOverview(JSONObject root, String fallback) {
+        try {
+            JSONArray translations = root.optJSONArray("translations");
             if (translations == null) return fallback;
             String anyFrench = "";
             for (int n = 0; n < translations.length(); n++) {

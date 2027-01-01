@@ -2,8 +2,8 @@ package com.tvdroid17;
 
 import android.os.Handler;
 import android.view.View;
-import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
@@ -20,8 +20,10 @@ final class TrailerController {
     private final ArtworkBackdropView artworkView;
     private final ArtworkSlideshow slideshow;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private final Map<String, String> keyCache = new HashMap<>();
+    /** Session-bounded lookup memo: least-recently-used entries are evicted past the cap. */
+    private final Map<String, String> keyCache = new LinkedHashMap<>(16, 0.75f, true);
     private final Set<String> completedLookups = new HashSet<>();
+    private static final int MAX_CACHE_ENTRIES = 200;
     private Future<?> lookup;
     private ArtworkPolicy.Item lookupItem;
     private int lookupGeneration;
@@ -122,7 +124,12 @@ final class TrailerController {
         }
         if (item == lookupItem && lookup != null) return;
 
-        // The answer is cached for the next visit, so a slide change does not cancel the warm-up.
+        // Only the newest item's warm-up matters. Supersede any older request instead of letting
+        // it run: on a slow network the single worker would otherwise pile up one stale lookup
+        // per slide, delaying the current item's trailer and keeping the network busy on pause.
+        cancelLookup();
+        // Completed answers are cached for the next visit (see cacheResult); a superseded
+        // lookup is simply retried when its item comes back into focus.
         lookupItem = item;
         lookupDone = false;
         pendingKey = null;
@@ -159,6 +166,15 @@ final class TrailerController {
         if (!succeeded) return;
         cache.put(key, value);
         completed.add(key);
+        // Bound the memo: past the cap, evict the eldest entries together so the cache of
+        // trailer keys and the set of completed lookups never grow without limit.
+        while (cache.size() > MAX_CACHE_ENTRIES) {
+            java.util.Iterator<String> iterator = cache.keySet().iterator();
+            if (!iterator.hasNext()) break;
+            String eldest = iterator.next();
+            iterator.remove();
+            completed.remove(eldest);
+        }
     }
 
     void cancelLookup() {

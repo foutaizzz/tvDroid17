@@ -27,6 +27,6 @@ com.oneplus.tv.launcher                # OnePlus content launcher page
 # Preloaded apps
 com.tcl.browser                        # "BrowseHere" web browser (not a system app: can also be uninstalled)
 
-# Stock Google TV launcher and its recommendation service, replaced by launcher/
+# Stock Google TV launcher and its recommendation service, replaced by tvDroid 17
 com.google.android.tvlauncher
 com.google.android.tvrecommendations
