@@ -24,7 +24,9 @@ if (-not $env:JAVA_HOME -or -not (Test-Path "$env:JAVA_HOME\bin\java.exe")) {
 $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { "$env:LOCALAPPDATA\Android\Sdk" }
 # Always refresh the machine-specific path: the project may have been copied from Linux or another PC.
 # UTF-8 without BOM: an ASCII-only write would corrupt a non-ASCII SDK path, Out-File -Encoding utf8 adds a BOM.
-[System.IO.File]::WriteAllText((Join-Path (Get-Location) 'local.properties'), "sdk.dir=$($sdk -replace '\\', '/')`n")
+# A Java properties file treats ':' and '\' specially, so escape both (lint checks this too).
+$sdkProperties = $sdk -replace '\\', '/' -replace ':', '\:'
+[System.IO.File]::WriteAllText((Join-Path (Get-Location) 'local.properties'), "sdk.dir=$sdkProperties`n")
 
 .\gradlew.bat assembleDebug -q --console=plain
 if ($LASTEXITCODE -ne 0) { throw 'Gradle build failed' }

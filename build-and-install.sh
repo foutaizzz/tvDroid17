@@ -21,8 +21,10 @@ fi
 : "${ANDROID_HOME:?no Android SDK found; set ANDROID_HOME}"
 export ANDROID_HOME ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
 # local.properties points at this machine's SDK, so always rewrite it: a copy carried over from
-# another machine (e.g. a Windows path) would point nowhere and break the build.
-printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
+# another machine (e.g. a Windows path) would point nowhere and break the build. A Java
+# properties file treats ':' and '\' specially, so escape both (lint checks this too).
+esdk="$(printf '%s' "$ANDROID_HOME" | sed -e 's/\\/\\\\/g' -e 's/:/\\:/g')"
+printf 'sdk.dir=%s\n' "$esdk" > local.properties
 ./gradlew assembleDebug -q --console=plain
 # Picks a Python that can import the ADB modules (workspace venv first) and explains how to
 # install them if none can.

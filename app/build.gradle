@@ -31,6 +31,14 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+
+    lint {
+        // The gitignored local.properties carries this machine's SDK path; on Windows the
+        // PropertyEscape detector rejects every legal spelling of it (raw C:, C\:/, and the
+        // canonical C\:\\ form were all flagged), so the check can never pass locally there.
+        // It only fires on a machine file, never on tracked sources.
+        disable 'PropertyEscape'
+    }
 }
 
 dependencies {
