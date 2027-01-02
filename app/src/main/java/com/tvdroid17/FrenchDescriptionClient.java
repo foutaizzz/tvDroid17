@@ -21,6 +21,25 @@ final class FrenchDescriptionClient {
     private final TmdbHttpClient http;
     private final SharedPreferences cache;
 
+    /** An entry is usable while the clock sits within [savedAt, savedAt + TTL); found summaries
+     *  live longer than negative (empty) ones. A future stamp is never usable. */
+    static boolean isFreshEntry(long savedAt, String description, long now) {
+        boolean found = description != null && !description.isEmpty();
+        long ttl = found ? FOUND_TTL : MISSING_TTL;
+        long age = now - savedAt;
+        return age >= 0 && age < ttl;
+    }
+
+    /** Keys of the oldest entries (by save time) that exceed the cap. */
+    static java.util.List<String> oldestBeyondLimit(java.util.Map<String, Long> saved, int maxEntries) {
+        if (saved.size() <= maxEntries) return java.util.Collections.emptyList();
+        java.util.List<java.util.Map.Entry<String, Long>> byAge = new java.util.ArrayList<>(saved.entrySet());
+        byAge.sort(java.util.Comparator.comparingLong(java.util.Map.Entry::getValue));
+        java.util.List<String> drop = new java.util.ArrayList<>();
+        for (int i = 0; i < saved.size() - maxEntries; i++) drop.add(byAge.get(i).getKey());
+        return drop;
+    }
+
     FrenchDescriptionClient(Context context) {
         tokens = new TokenStore(context);
         http = new TmdbHttpClient(tokens::token);
@@ -92,9 +111,8 @@ final class FrenchDescriptionClient {
         try {
             JSONObject entry = new JSONObject(saved);
             String description = entry.optString("description");
-            long age = System.currentTimeMillis() - entry.optLong("savedAt", 0);
-            long ttl = description.isEmpty() ? MISSING_TTL : FOUND_TTL;
-            return age >= 0 && age < ttl ? description : null;
+            return isFreshEntry(entry.optLong("savedAt", 0), description, System.currentTimeMillis())
+                    ? description : null;
         } catch (Exception invalid) {
             return null;
         }
@@ -116,32 +134,26 @@ final class FrenchDescriptionClient {
         java.util.Map<String, Long> saved = new java.util.HashMap<>();
         for (java.util.Map.Entry<String, ?> entry : cache.getAll().entrySet()) {
             Object value = entry.getValue();
-            Long savedAt = null;
+            Long freshSavedAt = null;
             if (value instanceof String) {
                 try {
                     JSONObject entryJson = new JSONObject((String) value);
                     String description = entryJson.optString("description");
-                    long age = now - entryJson.optLong("savedAt", 0);
-                    long ttl = description.isEmpty() ? MISSING_TTL : FOUND_TTL;
-                    if (age >= 0 && age < ttl) savedAt = entryJson.optLong("savedAt", 0);
+                    long stamp = entryJson.optLong("savedAt", 0);
+                    if (isFreshEntry(stamp, description, now)) freshSavedAt = stamp;
                 } catch (Exception invalid) { /* falls through: drop the entry below. */ }
             }
-            if (savedAt != null) {
-                saved.put(entry.getKey(), savedAt);
+            if (freshSavedAt != null) {
+                saved.put(entry.getKey(), freshSavedAt);
             } else {
                 if (editor == null) editor = cache.edit();
                 editor.remove(entry.getKey());
             }
         }
-        if (saved.size() > MAX_ENTRIES) {
-            // Deterministic, cheap bound: keep the most recently saved summaries.
-            java.util.List<java.util.Map.Entry<String, Long>> byAge = new java.util.ArrayList<>(saved.entrySet());
-            byAge.sort(java.util.Comparator.comparingLong(java.util.Map.Entry::getValue));
-            int drop = saved.size() - MAX_ENTRIES;
-            for (int i = 0; i < drop; i++) {
-                if (editor == null) editor = cache.edit();
-                editor.remove(byAge.get(i).getKey());
-            }
+        // Deterministic, cheap bound: keep the most recently saved summaries.
+        for (String key : oldestBeyondLimit(saved, MAX_ENTRIES)) {
+            if (editor == null) editor = cache.edit();
+            editor.remove(key);
         }
         if (editor != null) editor.apply();
     }

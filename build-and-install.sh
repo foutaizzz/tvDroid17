@@ -99,9 +99,27 @@ if [ -z "$TOKEN" ]; then
   printf '%s\n' "No TMDB token found at $TOKEN_FILE: trailers and French summaries will stay off."
   printf '%s\n' "Put the token in that file (one line, no quotes) to enable them."
 else
-  TOKEN_B64="$(printf '%s' "$TOKEN" | base64 | tr -d '\n')"
-  printf '%s\n' "echo '$TOKEN_B64' | base64 -d | run-as com.tvdroid17 sh -c 'cat > files/tmdb-token.txt'" \
-    | "$PY" -I tools/tv.py --quiet-batch
+  # Copy the token without putting it on a shell command line: push a 600-permission temp file
+  # (kept next to the token itself, never inside the repository), then cp it into the app's
+  # private storage with run-as. The remote command line only carries paths.
+  mkdir -p "$HOME/.config/tvdroid17"
+  TOKEN_TMP="$(mktemp "$HOME/.config/tvdroid17/.tmdb-token.XXXXXX")"
+  trap 'rm -f "$TOKEN_TMP"' EXIT
+  printf '%s' "$TOKEN" > "$TOKEN_TMP"
+  # MSYS_NO_PATHCONV is set: hand the local path to the Python interpreter in native form.
+  TOKEN_TMP_PY="$(cygpath -w "$TOKEN_TMP" 2>/dev/null || printf '%s' "$TOKEN_TMP")"
+  if ! "$PY" -I tools/tv.py --push "$TOKEN_TMP_PY" /data/local/tmp/tvdroid17-tmdb-token.txt; then
+    printf '%s\n' "The launcher is installed, but the TMDB token could not be pushed." >&2
+    exit 1
+  fi
+  if ! cp_output="$(tv "run-as com.tvdroid17 cp /data/local/tmp/tvdroid17-tmdb-token.txt files/tmdb-token.txt && rm -f /data/local/tmp/tvdroid17-tmdb-token.txt && run-as com.tvdroid17 wc -c files/tmdb-token.txt" 2>&1)"; then
+    tv "rm -f /data/local/tmp/tvdroid17-tmdb-token.txt" >/dev/null 2>&1 || true
+    printf '%s\n' "The launcher is installed, but the TMDB token could not be copied." >&2
+    exit 1
+  fi
+  printf '%s\n' "$cp_output"
+  rm -f "$TOKEN_TMP"
+  trap - EXIT
 fi
 # Start after the optional token copy so the first catalogue load can already use TMDB.
 tv "am start -n com.tvdroid17/.MainActivity" >/dev/null

@@ -21,6 +21,11 @@ import java.util.concurrent.Future;
 final class ArtworkSlideshow {
     private static final long INTERVAL_MS = 10_000L;
     private static final long CATALOGUE_AGE_MS = 86_400_000L;
+    private static final long RETRY_BASE_MS = 1_000L;
+    private static final long RETRY_CAP_MS = 60_000L;
+    /** After this many consecutive failures the carousel stops unattended retries until the next
+     * resume, connectivity change or manual navigation. */
+    static final int MAX_CONSECUTIVE_FAILURES = 8;
     /**
      * The French summary must never keep the description hidden: if TMDB does not answer in
      * time, the English one takes over. The delay is longer than the worst case of the two
@@ -212,7 +217,16 @@ final class ArtworkSlideshow {
                     // until another one is ready; pause/offline still release all artwork.
                     view.resolvePendingTitle();
                     consecutiveFailures++;
-                    scheduleNext(retryDelayMs());
+                    if (canAutoRetry(consecutiveFailures)) {
+                        scheduleNext(retryDelayMs(consecutiveFailures));
+                    } else {
+                        // A dead endpoint must not be polled every second forever. Keep the last
+                        // good frame and stop unattended retries; the next resume, connectivity
+                        // change or manual navigation clears the counter and restarts the carousel.
+                        android.util.Log.w("TvHomeArtwork",
+                                "Artwork unavailable after " + consecutiveFailures + " attempts; pausing auto-retry");
+                        main.removeCallbacks(next);
+                    }
                 });
             }
         });
@@ -238,12 +252,17 @@ final class ArtworkSlideshow {
     }
 
     /**
-     * A missing poster must not hold the screen: the next title is tried every second. The
-     * historical exponential backoff was capped at its own 1 s base, so retries have always
-     * effectively been fixed at one second; keep that rhythm.
+     * Backoff between failed artwork loads: 1 s, 2 s, 4 s … capped at 60 s. The historical
+     * exponential backoff was capped at its own 1 s base, so retries had effectively been fixed
+     * at one second; the cap now bounds the retry rate against a failing or dead endpoint.
      */
-    static long retryDelayMs() {
-        return 1_000L;
+    static long retryDelayMs(int consecutiveFailures) {
+        int shift = Math.min(Math.max(consecutiveFailures - 1, 0), 20);
+        return Math.min(RETRY_BASE_MS << shift, RETRY_CAP_MS);
+    }
+
+    static boolean canAutoRetry(int consecutiveFailures) {
+        return consecutiveFailures <= MAX_CONSECUTIVE_FAILURES;
     }
 
     private void scheduleNext(long delay) {

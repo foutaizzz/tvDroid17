@@ -428,6 +428,7 @@ public class ArtworkBackdropView extends FrameLayout {
                 main.post(() -> {
                     if (closed || version != layer.blurVersion || layer.originalBackground != source) {
                         if (blurred != null && !blurred.isRecycled()) blurred.recycle();
+                        layer.blurring = false;   // symmetric with the success path
                         return;
                     }
                     layer.blurring = false;

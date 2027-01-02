@@ -144,7 +144,7 @@ final class TrailerWebView extends WebView {
             post(() -> {
                 if (terminal || listener == null) return;
                 if (state == 1) listener.onPlaying();
-                else listener.onEnded();
+                else if (state == 0) listener.onEnded();   // BUFFERING/CUED/PAUSED must not end the trailer
             });
         }
 

@@ -38,6 +38,8 @@ final class InputsPanel {
     private final float density;
     private PopupWindow popup;
     private Runnable onDismiss;
+    /** Set while the exit animation runs, so a re-opened panel is not clobbered by the fade-out. */
+    private boolean dismissing;
 
     InputsPanel(Activity activity, View anchor, FrostedControls glass) {
         this.activity = activity;
@@ -47,7 +49,7 @@ final class InputsPanel {
     }
 
     boolean isShowing() {
-        return popup != null && popup.isShowing();
+        return popup != null && popup.isShowing() && !dismissing;
     }
 
     void setOnDismiss(Runnable listener) {
@@ -57,8 +59,9 @@ final class InputsPanel {
     /** Reverse of the show animation: fade/shrink up, then actually dismiss the popup. */
     void dismiss() {
         final PopupWindow current = popup;
-        popup = null;
-        if (current == null || !current.isShowing()) return;
+        if (current == null || !current.isShowing()) { popup = null; dismissing = false; return; }
+        if (dismissing) return;      // already fading out
+        dismissing = true;
         View panel = current.getContentView();
         panel.animate().cancel();
         panel.animate().alpha(0f).scaleY(.92f).translationY(-8 * density).setDuration(180)
@@ -71,6 +74,7 @@ final class InputsPanel {
     void dismissForSwitch() {
         PopupWindow current = popup;
         popup = null;
+        dismissing = false;
         if (current == null) return;
         current.getContentView().animate().cancel();
         current.dismiss();
@@ -83,6 +87,7 @@ final class InputsPanel {
 
     void show() {
         if (isShowing()) return;
+        dismissing = false;
         View panel = activity.getLayoutInflater().inflate(R.layout.popup_inputs, null, false);
         // The radius is in pixels, like in the control centre: 20dp, not 20px.
         panel.setBackground(glass.material(panel, 20f * density, false));
@@ -97,6 +102,7 @@ final class InputsPanel {
             // A delayed dismissal from an older popup must not close a newly reopened INPUT.
             if (popup != p) return;
             popup = null;
+            dismissing = false;
             if (onDismiss != null) onDismiss.run();
         });
         p.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));   // needed for Back to dismiss

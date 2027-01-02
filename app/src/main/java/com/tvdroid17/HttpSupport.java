@@ -84,6 +84,9 @@ final class HttpSupport {
      * cannot bounce the reader onto an arbitrary host. Exception messages use the options label.
      */
     Response execute(String address, Options options) throws IOException {
+        // One absolute deadline for the whole request, redirects included: each hop's socket
+        // timeout is clamped to the remaining budget and the watchdog fires at the same instant.
+        long deadline = System.nanoTime() + options.deadlineMs * 1_000_000L;
         int hop = 0;
         while (true) {
             if (Thread.currentThread().isInterrupted()) throw new IOException("Cancelled");
@@ -91,8 +94,8 @@ final class HttpSupport {
             URL url = new URL(address);
             HttpURLConnection connection = (HttpURLConnection) url.openConnection();
             live.add(connection);
-            long deadline = System.nanoTime() + options.deadlineMs * 1_000_000L;
-            ScheduledFuture<?> watchdog = HttpWatchdog.disconnectAfter(connection, options.deadlineMs);
+            long remainingMs = Math.max(1L, (deadline - System.nanoTime()) / 1_000_000L);
+            ScheduledFuture<?> watchdog = HttpWatchdog.disconnectAfter(connection, remainingMs);
             try {
                 connection.setUseCaches(false);
                 if (options.guard != null || !options.followRedirects) connection.setInstanceFollowRedirects(false);
@@ -108,6 +111,11 @@ final class HttpSupport {
                     if (++hop > MAX_REDIRECTS) throw new IOException("Too many redirects");
                     address = new URL(url, location).toString();
                     continue;
+                }
+                if (status >= 400) {
+                    // getInputStream() throws on >= 400, so error bodies are unreadable here;
+                    // callers only need the status (retry policy, French/English fallback).
+                    return new Response(status, connection.getContentType(), new byte[0]);
                 }
                 if (connection.getContentLengthLong() > options.maxBytes) throw new IOException("Response too large");
                 return new Response(status, connection.getContentType(), readBody(connection, deadline, options));

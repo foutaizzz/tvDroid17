@@ -132,7 +132,7 @@ Toutes les valeurs du profil de compilation sont regroupées dans `app/src/main/
 - `hidden_apps` : paquets à masquer de la grille. Ce sont des identifiants Android, pas les noms visibles des applications. Ne reprenez pas ceux de Xiaomi sur une autre marque sans les avoir vérifiés.
 - `columns` : nombre de colonnes de la grille.
 - `live_tv_package` : paquet de l’application TV du fabricant si une entrée particulière doit être ciblée.
-- `weather_city`, `weather_latitude`, `weather_longitude`, `weather_timezone` : emplacement fixe de l’économiseur. Remplacez les quatre valeurs ensemble. Les coordonnées peuvent être trouvées dans une carte en ligne ; aucune permission de localisation n’est demandée.
+- `weather_city`, `weather_latitude`, `weather_longitude`, `weather_timezone` : emplacement fixe de l’économiseur. Remplacez les quatre valeurs ensemble. Les coordonnées peuvent être trouvées dans une carte en ligne ; aucune permission de localisation n’est demandée. Les prévisions mises en cache restent utilisables deux heures maximum et uniquement pour le jour local de leur date : à minuit heure locale, elles sont rafraîchies même si elles sont récentes, car les maximales et minimales quotidiennes changent chaque jour.
 
 Après une modification de `config.xml`, reconstruisez et redéployez l’APK. Le profil par défaut du dépôt conserve le dock utilisé pour la V1 de référence ; adaptez les paquets à vos propres applications. La grille détecte automatiquement les apps exposées par `LEANBACK_LAUNCHER` ou `LAUNCHER`.
 

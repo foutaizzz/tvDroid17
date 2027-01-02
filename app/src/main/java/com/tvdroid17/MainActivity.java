@@ -75,9 +75,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             boolean onTile = focused != null && focused.getId() == R.id.card;
             String key = lastFocusedKey;
             int slot = lastFocused;
-            if (adapter.reload() && onTile) grid.post(() -> {
-                int position = adapter.positionOf(key);
-                focusTile(position >= 0 ? position : slot);
+            // The package query and drawable loads stay off the UI thread; refocus once applied.
+            adapter.reloadAsync(changed -> {
+                if (!changed || !homeResumed || !onTile) return;
+                grid.post(() -> {
+                    int position = adapter.positionOf(key);
+                    focusTile(position >= 0 ? position : slot);
+                });
             });
         }
     };

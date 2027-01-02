@@ -60,6 +60,84 @@ public class HttpSupportTest {
         }
     }
 
+    @Test public void deadlineSpansRedirectHops() throws Exception {
+        // First hop consumes most of the budget; the second hop must not get a fresh allowance.
+        try (Server server = new Server(path -> path.equals("/a") ? Reply.redirect("/b", 800) : Reply.ok("payload", 800))) {
+            HttpSupport support = new HttpSupport();
+            HttpSupport.Options options = HttpSupport.Options.of("Test")
+                    .deadline(1_200).maxBytes(1024).connectMax(2_000).readMax(2_000)
+                    .guard(url -> url.contains("127.0.0.1"));
+            try {
+                support.execute(server.url("/a"), options);
+                fail("The absolute deadline must span redirect hops");
+            } catch (IOException expected) {
+                // Expected: deadline exceeded while waiting for the second hop's headers.
+            }
+        }
+    }
+
+    @Test public void errorStatusIsReturnedNotThrown() throws Exception {
+        try (Server server = new Server(path -> new Reply(404, "error-body"))) {
+            HttpSupport support = new HttpSupport();
+            HttpSupport.Options options = HttpSupport.Options.of("Test")
+                    .deadline(5_000).maxBytes(1024).connectMax(2_000).readMax(2_000);
+            HttpSupport.Response response = support.execute(server.url("/a"), options);
+            assertEquals(404, response.status);
+            assertEquals(0, response.bytes.length);
+        }
+    }
+
+    @Test public void errorStatusFromRedirectTargetIsHonoured() throws Exception {
+        try (Server server = new Server(path -> path.equals("/a") ? Reply.redirect("/missing")
+                : new Reply(404, "gone"))) {
+            HttpSupport support = new HttpSupport();
+            HttpSupport.Options options = HttpSupport.Options.of("Test")
+                    .deadline(5_000).maxBytes(1024).connectMax(2_000).readMax(2_000)
+                    .guard(url -> url.contains("127.0.0.1"));
+            HttpSupport.Response response = support.execute(server.url("/a"), options);
+            assertEquals(404, response.status);
+        }
+    }
+
+    @Test public void exactlyMaxBytesIsAccepted() throws Exception {
+        String body = "x".repeat(1_024);
+        try (Server server = new Server(path -> Reply.ok(body))) {
+            HttpSupport support = new HttpSupport();
+            HttpSupport.Options options = HttpSupport.Options.of("Test")
+                    .deadline(5_000).maxBytes(1_024).connectMax(2_000).readMax(2_000);
+            HttpSupport.Response response = support.execute(server.url("/a"), options);
+            assertEquals(200, response.status);
+            assertEquals(1_024, response.bytes.length);
+        }
+    }
+
+    @Test public void chunkedBodyUnderTheCapIsReassembled() throws Exception {
+        String body = "payload-chunked";
+        try (Server server = new Server(path -> Reply.chunked(body))) {
+            HttpSupport support = new HttpSupport();
+            HttpSupport.Options options = HttpSupport.Options.of("Test")
+                    .deadline(5_000).maxBytes(1_024).connectMax(2_000).readMax(2_000);
+            HttpSupport.Response response = support.execute(server.url("/a"), options);
+            assertEquals(200, response.status);
+            assertEquals(body, new String(response.bytes, StandardCharsets.UTF_8));
+        }
+    }
+
+    @Test public void chunkedBodyOverTheCapIsRefused() throws Exception {
+        String body = "x".repeat(8_192);
+        try (Server server = new Server(path -> Reply.chunked(body))) {
+            HttpSupport support = new HttpSupport();
+            HttpSupport.Options options = HttpSupport.Options.of("Test")
+                    .deadline(5_000).maxBytes(1_024).connectMax(2_000).readMax(2_000);
+            try {
+                support.execute(server.url("/a"), options);
+                fail("A chunked body over the cap must be refused");
+            } catch (IOException expected) {
+                assertTrue(expected.getMessage().contains("Response too large"));
+            }
+        }
+    }
+
     @Test public void capsOversizedResponses() throws Exception {
         try (Server server = new Server(path -> Reply.ok("x".repeat(8_192)))) {
             HttpSupport support = new HttpSupport();
@@ -82,13 +160,31 @@ public class HttpSupportTest {
         final int status;
         final String body;
         final String location;
+        final long delayMs;
+        final boolean chunked;
 
         private Reply(int status, String body, String location) {
+            this(status, body, location, 0);
+        }
+
+        private Reply(int status, String body) {
+            this(status, body, null);
+        }
+
+        private Reply(int status, String body, String location, long delayMs) {
+            this(status, body, location, delayMs, false);
+        }
+
+        private Reply(int status, String body, String location, long delayMs, boolean chunked) {
             this.status = status; this.body = body; this.location = location;
+            this.delayMs = delayMs; this.chunked = chunked;
         }
 
         static Reply ok(String body) { return new Reply(200, body, null); }
+        static Reply ok(String body, long delayMs) { return new Reply(200, body, null, delayMs); }
         static Reply redirect(String location) { return new Reply(302, "", location); }
+        static Reply redirect(String location, long delayMs) { return new Reply(302, "", location, delayMs); }
+        static Reply chunked(String body) { return new Reply(200, body, null, 0, true); }
     }
 
     private interface Handler { Reply reply(String path); }
@@ -120,19 +216,43 @@ public class HttpSupportTest {
                     String line;
                     while ((line = reader.readLine()) != null && !line.isEmpty()) { /* drain headers */ }
                     Reply reply = handler.reply(path);
+                    if (reply.delayMs > 0) {
+                        try { Thread.sleep(reply.delayMs); }
+                        catch (InterruptedException interrupted) { continue; }
+                    }
                     byte[] body = reply.body.getBytes(StandardCharsets.UTF_8);
-                    StringBuilder headers = new StringBuilder("HTTP/1.1 " + reply.status + " Test\r\n")
-                            .append("Content-Length: ").append(body.length).append("\r\nConnection: close\r\n");
-                    if (reply.location != null) headers.append("Location: ").append(reply.location).append("\r\n");
                     OutputStream output = client.getOutputStream();
+                    StringBuilder headers = new StringBuilder("HTTP/1.1 " + reply.status + " Test\r\n")
+                            .append("Connection: close\r\n");
+                    if (reply.location != null) headers.append("Location: ").append(reply.location).append("\r\n");
+                    if (!reply.chunked) {
+                        headers.append("Content-Length: ").append(body.length).append("\r\n");
+                    } else {
+                        headers.append("Transfer-Encoding: chunked\r\n");
+                    }
                     output.write(headers.toString().getBytes(StandardCharsets.UTF_8));
                     output.write("\r\n".getBytes(StandardCharsets.UTF_8));
-                    output.write(body);
+                    if (!reply.chunked) {
+                        output.write(body);
+                    } else {
+                        // Two data chunks plus the terminating chunk; exercises the de-chunking path.
+                        int split = Math.max(1, body.length / 2);
+                        writeChunk(output, body, 0, split);
+                        writeChunk(output, body, split, body.length - split);
+                        output.write("0\r\n\r\n".getBytes(StandardCharsets.UTF_8));
+                    }
                     output.flush();
                 } catch (IOException unavailable) {
                     // A deadline can disconnect the client before the test server finishes writing.
                 }
             }
+        }
+
+        private static void writeChunk(OutputStream output, byte[] body, int offset, int length) throws IOException {
+            output.write(Integer.toHexString(length).getBytes(StandardCharsets.UTF_8));
+            output.write("\r\n".getBytes(StandardCharsets.UTF_8));
+            output.write(body, offset, length);
+            output.write("\r\n".getBytes(StandardCharsets.UTF_8));
         }
 
         @Override public void close() throws IOException {

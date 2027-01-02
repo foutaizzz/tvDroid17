@@ -54,7 +54,19 @@ public class AutoAdvanceTest {
         assertEquals(1_000L, timer.remainingMs());
     }
 
-    @Test public void failedSlideRetriesEverySecond() {
-        assertEquals(1_000L, ArtworkSlideshow.retryDelayMs());
+    @Test public void failedSlideBacksOffExponentially() {
+        assertEquals(1_000L, ArtworkSlideshow.retryDelayMs(1));
+        assertEquals(2_000L, ArtworkSlideshow.retryDelayMs(2));
+        assertEquals(4_000L, ArtworkSlideshow.retryDelayMs(3));
+        assertEquals(8_000L, ArtworkSlideshow.retryDelayMs(4));
+        assertEquals(16_000L, ArtworkSlideshow.retryDelayMs(5));
+        assertEquals(32_000L, ArtworkSlideshow.retryDelayMs(6));
+        assertEquals(60_000L, ArtworkSlideshow.retryDelayMs(7));
+        assertEquals(60_000L, ArtworkSlideshow.retryDelayMs(20));
+    }
+
+    @Test public void failedSlideGivesUpAfterMaxConsecutiveFailures() {
+        assertTrue(ArtworkSlideshow.canAutoRetry(ArtworkSlideshow.MAX_CONSECUTIVE_FAILURES));
+        assertFalse(ArtworkSlideshow.canAutoRetry(ArtworkSlideshow.MAX_CONSECUTIVE_FAILURES + 1));
     }
 }

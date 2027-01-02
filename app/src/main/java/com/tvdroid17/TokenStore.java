@@ -21,7 +21,7 @@ final class TokenStore {
     private static final int MAX_BYTES = 1024;
 
     private final File[] candidates;
-    private String cached;
+    private volatile String cached;
 
     TokenStore(Context context) {
         Context app = context.getApplicationContext();

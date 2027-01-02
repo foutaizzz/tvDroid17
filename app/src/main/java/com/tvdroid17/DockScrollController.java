@@ -37,6 +37,10 @@ final class DockScrollController {
 
     void onHomePause() {
         scrollGeneration++;
+        if (dockSlide != null) {
+            dockSlide.cancel();
+            dockSlide = null;
+        }
     }
 
     void expectVertical(int target, int direction) {
@@ -82,7 +86,9 @@ final class DockScrollController {
         // RecyclerView issues its own focus rectangle request after the focus callback.
         grid.post(() -> {
             if (version != scrollGeneration || browsingApps != expanded || !homeResumed.getAsBoolean()) return;
-            View first = grid.getLayoutManager().findViewByPosition(0);
+            RecyclerView.LayoutManager layout = grid.getLayoutManager();
+            if (layout == null) return;
+            View first = layout.findViewByPosition(0);
             if (first == null) return;
             grid.stopScroll();
             int desired = Math.round(6 * density) + (expanded ? 0 : grid.getPaddingTop());

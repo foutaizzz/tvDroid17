@@ -22,10 +22,13 @@
 
     <string name="live_tv_package" translatable="false"></string>
 
-    <!-- Edit these four values for your location. No GPS or IP-based location is used. -->
+    <!-- Edit these four values for your location. No GPS or IP-based location is used.
+         Coordinates are rounded to one decimal on purpose: precise home coordinates do not
+         belong in a public repository. (Finer precision remains in git history; changing
+         these values does not erase it.) -->
     <string name="weather_city" translatable="false">Aix-les-Bains</string>
-    <string name="weather_latitude" translatable="false">45.6886</string>
-    <string name="weather_longitude" translatable="false">5.9147</string>
+    <string name="weather_latitude" translatable="false">45.7</string>
+    <string name="weather_longitude" translatable="false">5.9</string>
     <string name="weather_timezone" translatable="false">Europe/Paris</string>
 
     <integer name="columns">6</integer>

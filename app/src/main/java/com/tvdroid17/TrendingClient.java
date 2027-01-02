@@ -85,13 +85,21 @@ final class TrendingClient {
         if (titles.isEmpty()) throw new IOException("No trending titles");
         List<Future<String>> identifiers = new ArrayList<>();
         synchronized (this) {
-            for (Title title : titles) {
-                Future<String> identifier = pool.submit(() -> imdbId(title));
-                identifiers.add(identifier);
-                pending.add(identifier);
+            try {
+                for (Title title : titles) {
+                    Future<String> identifier = pool.submit(() -> imdbId(title));
+                    identifiers.add(identifier);
+                    pending.add(identifier);
+                }
+            } catch (RuntimeException execFailure) {
+                // The submissions happened but the futures never entered `identifiers` in full:
+                // drop every partial reference instead of leaking them into the next load().
+                pending.removeAll(identifiers);
+                throw execFailure;
             }
         }
         List<ArtworkPolicy.Item> items = new ArrayList<>();
+        try {
         for (int n = 0; n < titles.size(); n++) {
             Future<String> awaiting = identifiers.get(n);
             String identifier = awaitIdentifier(awaiting, deadline);
@@ -106,6 +114,10 @@ final class TrendingClient {
             }
             if (identifier == null || identifier.isEmpty()) continue;
             items.add(titles.get(n).toItem(identifier));
+        }
+        } finally {
+            // An interruption part-way through leaves futures behind: drop them here.
+            synchronized (this) { pending.removeAll(identifiers); }
         }
         if (items.isEmpty()) throw new IOException("No trending title with an IMDb id");
         return items;

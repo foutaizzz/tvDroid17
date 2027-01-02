@@ -48,12 +48,16 @@ final class CinemetaClient {
     }
 
     private List<ArtworkPolicy.Item> readCatalogue(String type) throws IOException {
+        // The New rows use the current-year catalogues. last-videos instead
+        // ranks episodes from long-running shows and does not match New - Série.
+        byte[] body = request(BASE + "/catalog/" + type + "/year.json?genre=" + Year.now().getValue(), false, 2_000_000);
+        return parseCatalogue(type, new String(body, StandardCharsets.UTF_8));
+    }
+
+    static List<ArtworkPolicy.Item> parseCatalogue(String type, String json) throws IOException {
         List<ArtworkPolicy.Item> items = new ArrayList<>();
         try {
-            // The New rows use the current-year catalogues. last-videos instead
-            // ranks episodes from long-running shows and does not match New - Série.
-            byte[] body = request(BASE + "/catalog/" + type + "/year.json?genre=" + Year.now().getValue(), false, 2_000_000);
-            JSONArray metas = new JSONObject(new String(body, StandardCharsets.UTF_8)).optJSONArray("metas");
+            JSONArray metas = new JSONObject(json).optJSONArray("metas");
             if (metas == null) return items;
             for (int i = 0; i < metas.length(); i++) {
                 JSONObject meta = metas.optJSONObject(i);
@@ -115,15 +119,29 @@ final class CinemetaClient {
         android.graphics.Paint paint = new android.graphics.Paint(
                 android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.FILTER_BITMAP_FLAG);
         // Center crop: fill the screen and cut the overflow, like the view does.
-        float scale = Math.max(SCREEN_WIDTH / (float) source.getWidth(),
-                SCREEN_HEIGHT / (float) source.getHeight());
-        float width = source.getWidth() * scale, height = source.getHeight() * scale;
-        android.graphics.RectF target = new android.graphics.RectF(
-                (SCREEN_WIDTH - width) / 2f, (SCREEN_HEIGHT - height) / 2f,
-                (SCREEN_WIDTH + width) / 2f, (SCREEN_HEIGHT + height) / 2f);
+        float[] t = centerCropTarget(source.getWidth(), source.getHeight(), SCREEN_WIDTH, SCREEN_HEIGHT);
+        android.graphics.RectF target = new android.graphics.RectF(t[0], t[1], t[2], t[3]);
         canvas.drawBitmap(source, null, target, paint);
         if (source != scaled) source.recycle();
         return scaled;
+    }
+
+    static float[] centerCropTarget(int srcWidth, int srcHeight, int dstWidth, int dstHeight) {
+        float scale = Math.max(dstWidth / (float) srcWidth, dstHeight / (float) srcHeight);
+        float width = srcWidth * scale, height = srcHeight * scale;
+        return new float[]{(dstWidth - width) / 2f, (dstHeight - height) / 2f,
+                (dstWidth + width) / 2f, (dstHeight + height) / 2f};
+    }
+
+    static int computeInSampleSize(int outWidth, int outHeight, int reqWidth, int reqHeight) {
+        // Decode a little above the target size, then scale down. A full-resolution 4K source would
+        // cost 16 MB on a television that has barely 120 MB free; a 3840 px source still lands
+        // exactly on 1920 px after one halving, so it stays sharp.
+        int maxWidth = reqWidth + reqWidth / 3;
+        int maxHeight = reqHeight + reqHeight / 3;
+        int sample = 1;
+        while (outWidth / sample > maxWidth || outHeight / sample > maxHeight) sample *= 2;
+        return sample;
     }
 
     Bitmap loadLogo(ArtworkPolicy.Item item) throws IOException {
@@ -164,8 +182,13 @@ final class CinemetaClient {
         int[] pixels = new int[width * height];
         logo.getPixels(pixels, 0, width, 0, 0, width, height);
         int[] bounds = LogoBounds.find(pixels, width, height);
-        if (bounds == null) return null;
-        return Bitmap.createBitmap(logo, bounds[0], bounds[1], bounds[2], bounds[3]);
+        if (bounds == null) {
+            logo.recycle();
+            return null;
+        }
+        Bitmap cropped = Bitmap.createBitmap(logo, bounds[0], bounds[1], bounds[2], bounds[3]);
+        logo.recycle();
+        return cropped;
     }
 
     private byte[] request(String address, boolean image, int limit) throws IOException {
@@ -191,14 +214,7 @@ final class CinemetaClient {
         options.inJustDecodeBounds = true;
         BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
         if (options.outWidth <= 0 || options.outHeight <= 0) throw new IOException("Invalid image");
-        // Decode a little above the panel size, then scale down. A full-resolution 4K source would
-        // cost 16 MB on a television that has barely 120 MB free; a 3840 px source still lands
-        // exactly on 1920 px after one halving, so it stays sharp.
-        int maxWidth = width + width / 3;
-        int maxHeight = height + height / 3;
-        options.inSampleSize = 1;
-        while (options.outWidth / options.inSampleSize > maxWidth
-                || options.outHeight / options.inSampleSize > maxHeight) options.inSampleSize *= 2;
+        options.inSampleSize = computeInSampleSize(options.outWidth, options.outHeight, width, height);
         options.inJustDecodeBounds = false;
         options.inPreferredConfig = alpha ? Bitmap.Config.ARGB_8888 : Bitmap.Config.RGB_565;
         Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);

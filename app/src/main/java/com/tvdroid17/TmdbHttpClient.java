@@ -11,6 +11,7 @@ final class TmdbHttpClient {
     private static final long DEFAULT_DEADLINE_MS = 12_000L;
     private final Supplier<String> token;
     private final long deadlineMs;
+    private final String allowedPrefix;
     private final HttpSupport http = new HttpSupport();
 
     TmdbHttpClient(Supplier<String> token) {
@@ -18,8 +19,14 @@ final class TmdbHttpClient {
     }
 
     TmdbHttpClient(Supplier<String> token, long deadlineMs) {
+        this(token, deadlineMs, "https://api.themoviedb.org/");
+    }
+
+    /** Test seam: the allowlisted redirect prefix (tests run against a local HTTP server). */
+    TmdbHttpClient(Supplier<String> token, long deadlineMs, String allowedPrefix) {
         this.token = token;
         this.deadlineMs = deadlineMs;
+        this.allowedPrefix = allowedPrefix;
     }
 
     /** HTTP error status; 4xx responses are definitive and are never retried. */
@@ -57,8 +64,9 @@ final class TmdbHttpClient {
                 .authorization("Bearer " + token.get())
                 .connectMax(4_000)
                 .readMax(6_000)
-                // Redirects keep the platform default handling, as before this refactor.
-                .followRedirects(true);
+                // A guard keeps the Authorization header away from any redirect target: without
+                // it the platform would resend the Bearer token to a host off the allowlist.
+                .guard(url -> url.startsWith(allowedPrefix));
         HttpSupport.Response response = http.execute(address, options);
         if (response.status != 200) throw new HttpStatusException(response.status);
         try {

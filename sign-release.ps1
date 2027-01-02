@@ -15,6 +15,13 @@ $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { "$env:LOCALAPPDATA\An
 if (-not $env:TVDROID17_STOREPASS) { throw 'Set TVDROID17_STOREPASS for this signing session' }
 if (-not $env:TVDROID17_KEYPASS) { $env:TVDROID17_KEYPASS = $env:TVDROID17_STOREPASS }
 if (-not (Test-Path $Keystore)) { throw "Keystore not found: $Keystore" }
+# Refuse a keystore inside the repository: it would be committed by a careless `git add -A`.
+$repoRoot = (Resolve-Path $PSScriptRoot).Path.TrimEnd('\')
+$keystoreDir = (Resolve-Path (Split-Path -Parent (Convert-Path $Keystore))).Path.TrimEnd('\')
+if ($keystoreDir.Equals($repoRoot, [System.StringComparison]::OrdinalIgnoreCase) -or
+    $keystoreDir.StartsWith($repoRoot + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
+    throw "Keystore must live outside the repository: $Keystore"
+}
 $apksigner = if ($env:APKSIGNER) { $env:APKSIGNER } else {
     $toolchain = Get-ChildItem (Join-Path $sdk 'build-tools') -Directory |
         Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1

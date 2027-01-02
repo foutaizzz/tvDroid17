@@ -27,6 +27,11 @@ if ($LASTEXITCODE -ne 0) {
 if (-not $TvHost) { throw 'pass -TvHost <tv ip> or set $env:TV_HOST' }
 $env:TV_HOST = $TvHost
 
-$pkgs = Get-Content $List | ForEach-Object { ($_ -replace '#.*$', '').Trim() } | Where-Object { $_ }
+# Validate every package token before sending anything to the TV: a malformed line
+# (e.g. one containing ';' or '$(...)') must abort the script, not reach the device shell.
+$pkgs = Get-Content $List | ForEach-Object { ($_ -replace '#.*$', '').Trim() } | Where-Object { $_ } |
+    ForEach-Object { ($_ -split '\s+')[0] } # first token, like awk $1
+$bad = $pkgs | Where-Object { $_ -notmatch '^[A-Za-z0-9_.]+$' }
+if ($bad) { throw "Invalid package name(s) in $List : $($bad -join ', ')" }
 $cmds = @($pkgs | ForEach-Object { "pm disable-user --user 0 $_" }) + 'pm list packages -d'
 $cmds | & $py -I (Join-Path $repo 'tools\tv.py') --batch

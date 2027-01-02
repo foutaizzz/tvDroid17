@@ -24,7 +24,23 @@ public class A11yRebinder extends BroadcastReceiver {
     private static final int MAX_TRIES = 6;
     private static final long RETRY_DELAY_MS = 1500L;
     private static final long BOOT_SETTLE_MS = 5000L;
-    private static boolean rebindInFlight;
+    /** An in-flight marker older than this is stale (the delayed callback vanished with a
+     *  stopped host) and no longer blocks a rebind. */
+    private static final long REBIND_TIMEOUT_MS = 30_000L;
+    private static long rebindStartedAt;
+
+    private static boolean rebindInFlight() {
+        return rebindStartedAt != 0
+                && android.os.SystemClock.elapsedRealtime() - rebindStartedAt <= REBIND_TIMEOUT_MS;
+    }
+
+    private static void beginRebind() {
+        rebindStartedAt = android.os.SystemClock.elapsedRealtime();
+    }
+
+    private static void endRebind() {
+        rebindStartedAt = 0;
+    }
 
     @Override public void onReceive(Context context, Intent intent) {
         String action = intent.getAction();
@@ -43,10 +59,10 @@ public class A11yRebinder extends BroadcastReceiver {
      *  firmware rebuilds its key filtering, which restores volume key repeats. If the
      *  service is not enabled at all, a plain re-assert is enough. */
     static void forceRebind(Context context) {
-        if (rebindInFlight) return;
+        if (rebindInFlight()) return;
         if (context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS)
                 != PackageManager.PERMISSION_GRANTED) return;
-        rebindInFlight = true;
+        beginRebind();
         android.util.Log.d("TvHomeKeys", "forceRebind");
         String id = new ComponentName(context, SourceKeyService.class).flattenToString();
         ContentResolver cr = context.getContentResolver();
@@ -54,14 +70,14 @@ public class A11yRebinder extends BroadcastReceiver {
         try {
             enabled = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
             if (!hasService(enabled, id)) {
-                rebindInFlight = false;
+                endRebind();
                 ensureBound(context);
                 return;
             }
             Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
                     withoutService(enabled, id));
         } catch (SecurityException unavailable) {
-            rebindInFlight = false;
+            endRebind();
             return;
         }
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
@@ -73,7 +89,7 @@ public class A11yRebinder extends BroadcastReceiver {
             } catch (SecurityException unavailable) {
                 // ensureBound below re-asserts what it can.
             }
-            rebindInFlight = false;
+            endRebind();
             android.util.Log.d("TvHomeKeys", "forceRebind done");
             ensureBound(context);
         }, RETRY_DELAY_MS);

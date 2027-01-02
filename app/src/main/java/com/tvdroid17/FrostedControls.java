@@ -35,6 +35,7 @@ final class FrostedControls {
     private boolean captureInFlight;
     private Bitmap backdrop;
     private Bitmap previous;
+    private Bitmap previousPool1, previousPool2;
     private Bitmap spare1, spare2;
     private float blend = 1f;
     private ArtworkBackdropView capturedOwner;
@@ -81,13 +82,19 @@ final class FrostedControls {
         }
     }
 
-    /** Keeps the current backdrop as the first image of the glass's blend. */
+    /** Keeps the current backdrop as the first image of the glass's blend. Buffers are
+     *  rotated like {@link #nextBuffer}: the renderer may still be drawing the image published
+     *  a frame or two ago, so a published buffer is only reused three captures later. */
     private void keepAsPrevious() {
         if (backdrop == null) return;
-        // A fresh bitmap: the one published before would still be drawn by the renderer, and
-        // copying over it would tear the surface for a frame.
-        previous = Bitmap.createBitmap(backdrop.getWidth(), backdrop.getHeight(), Bitmap.Config.ARGB_8888);
-        new Canvas(previous).drawBitmap(backdrop, 0, 0, fullPaint);
+        Bitmap target = previousPool2;
+        previousPool2 = previousPool1;
+        previousPool1 = previous;
+        if (target == null || target.getWidth() != backdrop.getWidth() || target.getHeight() != backdrop.getHeight()) {
+            target = Bitmap.createBitmap(backdrop.getWidth(), backdrop.getHeight(), Bitmap.Config.ARGB_8888);
+        }
+        new Canvas(target).drawBitmap(backdrop, 0, 0, fullPaint);
+        previous = target;
     }
 
     /**
@@ -203,6 +210,7 @@ final class FrostedControls {
         // still be drawing them from commands queued before this clear.
         backdrop = null;
         previous = null;
+        previousPool1 = previousPool2 = null;
         spare1 = spare2 = null;
         capturedOwner = null;
         capturedFrame = capturedContent = -1;

@@ -37,6 +37,7 @@ import java.util.Set;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Iterator;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
@@ -85,6 +86,23 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
             this.banner = banner;
             this.icon = icon;
         }
+
+        /**
+         * Identity of a tile for the "nothing changed" check: the cached Entry object is reused
+         * whenever its package was not invalidated, so unchanged lists compare equal and avoid a
+         * full rebind. A reloaded drawable is a new object and therefore still detects a change.
+         */
+        @Override public boolean equals(Object other) {
+            if (this == other) return true;
+            if (!(other instanceof Entry)) return false;
+            Entry e = (Entry) other;
+            return component.equals(e.component) && label.equals(e.label)
+                    && banner == e.banner && icon == e.icon;
+        }
+
+        @Override public int hashCode() {
+            return component.hashCode();
+        }
     }
 
     static final float FOCUS_SCALE = 1.22f;
@@ -104,6 +122,8 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
     private final List<Entry> items = new ArrayList<>();
     private final Set<String> changedPackages = new HashSet<>();
     private final Map<String, Integer> packageVersions = new HashMap<>();
+    /** Bound on tracked invalidations; entries for packages no longer visible are dropped first. */
+    private static final int MAX_TRACKED_VERSIONS = 256;
     private volatile boolean loaded, dirty = true;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -251,6 +271,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         synchronized (changedPackages) {
             consumeProcessedChanges(changedPackages, packageVersions, processedVersions);
         }
+        pruneVersionHistory();
         synchronized (items) {
             if (fresh.equals(items)) return false;
             items.clear();
@@ -258,6 +279,28 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         }
         notifyDataSetChanged();
         return true;
+    }
+
+    /**
+     * Keeps the version bookkeeping bounded: once past the cap, entries for packages no longer
+     * shown are dropped (and their pending invalidations with them, which is harmless — nothing
+     * to rebind). Entries for visible packages are never evicted.
+     */
+    private void pruneVersionHistory() {
+        Set<String> visible = null;
+        synchronized (changedPackages) {
+            if (packageVersions.size() <= MAX_TRACKED_VERSIONS) return;
+            visible = new HashSet<>();
+            synchronized (items) { for (Entry entry : items) visible.add(entry.pkg); }
+            Iterator<String> iterator = packageVersions.keySet().iterator();
+            while (iterator.hasNext()) {
+                String pkg = iterator.next();
+                if (!visible.contains(pkg)) {
+                    iterator.remove();
+                    changedPackages.remove(pkg);
+                }
+            }
+        }
     }
 
     /** Removes only invalidations whose version has not advanced since the worker snapshot. */
