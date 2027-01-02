@@ -14,6 +14,7 @@ import android.os.Looper;
 import android.util.AttributeSet;
 import android.view.Gravity;
 import android.view.View;
+import android.view.animation.AccelerateDecelerateInterpolator;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -380,10 +381,12 @@ public class ArtworkBackdropView extends FrameLayout {
                         }
                     })
                     .setInterpolator(new DecelerateInterpolator()).start();
-            layer.blurredPicture.animate().cancel();
-            layer.blurredPicture.animate().scaleX(selected ? 1.035f : 1f)
-                    .scaleY(selected ? 1.035f : 1f).setDuration(220)
-                    .setInterpolator(new DecelerateInterpolator()).start();
+            // Direct scale, no cancellation: cancelling blurredPicture's shared animator kills any
+            // blur crossfade in flight and drops its end action, which is what syncs the frosted
+            // glass with the artwork. The zoom applied instantly is imperceptible on a fullscreen
+            // blurred backdrop.
+            layer.blurredPicture.setScaleX(selected ? 1.035f : 1f);
+            layer.blurredPicture.setScaleY(selected ? 1.035f : 1f);
         }
     }
 
@@ -403,11 +406,20 @@ public class ArtworkBackdropView extends FrameLayout {
     private void applyBlurMode(Layer layer) {
         if (!backdropBlurred) {
             layer.picture.setImageBitmap(layer.originalBackground);
-            layer.applyBrandingVisibility(false);
+            // The branding fades back in over the same duration as the blur, so the
+            // sharp picture returns as one gesture instead of the text popping first.
+            if (layer.hasLogo) {
+                layer.logo.setVisibility(VISIBLE);
+                layer.title.setVisibility(INVISIBLE);
+            } else if (layer.hasTitle) {
+                layer.title.setVisibility(VISIBLE);
+                layer.logo.setVisibility(INVISIBLE);
+            }
+            layer.fadeBrandingIn(BACKDROP_BLUR_FADE_MS);
             layer.fadeBlurTo(false);
             return;
         }
-        layer.applyBrandingVisibility(true);
+        layer.fadeBrandingOut(BACKDROP_BLUR_FADE_MS);
         if (layer.blurredBackground != null) layer.fadeBlurTo(true);
         else requestBlur(layer);
     }
@@ -604,6 +616,23 @@ public class ArtworkBackdropView extends FrameLayout {
             if (hasTitle) title.animate().alpha(1f).setDuration(duration).start();
         }
 
+        /**
+         * Fades the logo/title out, in sync with the backdrop blur. Cancelling an in-flight
+         * fade (by the counterpart) also cancels the visibility flip, so a fast dock ↔ grid
+         * toggle never leaves a branding view stuck invisible or translucent.
+         */
+        void fadeBrandingOut(long duration) {
+            if (!hasLogo && !hasTitle) return;
+            logo.animate().cancel();
+            title.animate().cancel();
+            if (hasLogo) logo.animate().alpha(0f).setDuration(duration)
+                    .withEndAction(() -> { if (backdropBlurred) logo.setVisibility(INVISIBLE); })
+                    .start();
+            if (hasTitle) title.animate().alpha(0f).setDuration(duration)
+                    .withEndAction(() -> { if (backdropBlurred) title.setVisibility(INVISIBLE); })
+                    .start();
+        }
+
         void fadeBlurTo(boolean blurred) {
             blurredPicture.animate().cancel();
             if (blurred) {
@@ -611,7 +640,7 @@ public class ArtworkBackdropView extends FrameLayout {
                 blurredPicture.setImageBitmap(blurredBackground);
                 blurredPicture.setVisibility(VISIBLE);
                 blurredPicture.animate().alpha(1f).withLayer().setDuration(BACKDROP_BLUR_FADE_MS)
-                        .setInterpolator(new DecelerateInterpolator(1.3f))
+                        .setInterpolator(new AccelerateDecelerateInterpolator())
                         .setUpdateListener(animation -> notifyGlassChanged())
                         .withEndAction(() -> {
                             contentRevision++;
@@ -619,7 +648,7 @@ public class ArtworkBackdropView extends FrameLayout {
                         }).start();
             } else if (blurredPicture.getVisibility() == VISIBLE) {
                 blurredPicture.animate().alpha(0f).withLayer().setDuration(BACKDROP_BLUR_FADE_MS)
-                        .setInterpolator(new DecelerateInterpolator(1.3f))
+                        .setInterpolator(new AccelerateDecelerateInterpolator())
                         .setUpdateListener(animation -> notifyGlassChanged())
                         .withEndAction(() -> {
                             if (!backdropBlurred) blurredPicture.setVisibility(GONE);
