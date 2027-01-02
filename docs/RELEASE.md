@@ -13,11 +13,14 @@ Cette procédure s’applique aux versions 1.x, dont le rendu et les comportemen
 ./gradlew clean testDebugUnitTest assembleDebug assembleRelease lintDebug
 ```
 
-- Installer l’APK signé et faire valider [`docs/VALIDATION.md`](VALIDATION.md) sur la TV. Une installation manuelle (`adb install -r`) ne reproduit pas les grants optionnels du script d’installation : réaccorder la localisation, sinon la barre d’état affiche un toast au lieu du SSID :
+- Installer l’APK signé et faire valider [`docs/VALIDATION.md`](VALIDATION.md) sur la TV. Une installation manuelle (`adb install -r`) ne reproduit pas les grants du script d’installation : les réaccorder, sinon la barre d’état affiche un toast au lieu du SSID et les touches SET/INPUT restent muettes (sans `WRITE_SECURE_SETTINGS`, l’app ne peut pas se re-lier aux services d’accessibilité après un redémarrage) :
 
   ```sh
+  adb shell pm grant com.tvdroid17 android.permission.WRITE_SECURE_SETTINGS
   adb shell pm grant com.tvdroid17 android.permission.ACCESS_FINE_LOCATION
   adb shell pm grant com.tvdroid17 android.permission.ACCESS_COARSE_LOCATION
+  adb shell settings put secure enabled_accessibility_services com.tvdroid17/com.tvdroid17.SourceKeyService
+  adb shell settings put secure accessibility_enabled 1
   ```
 
   (`NEARBY_WIFI_DEVICES` n’existe qu’à partir d’Android 13 ; il est ignoré avec une erreur sans conséquence sur les versions antérieures.)
