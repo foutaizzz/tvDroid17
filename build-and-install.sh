@@ -57,9 +57,12 @@ fi
 # Some permissions do not exist on every supported Android version.
 tv "pm grant com.tvdroid17 android.permission.ACCESS_FINE_LOCATION 2>/dev/null; pm grant com.tvdroid17 android.permission.ACCESS_COARSE_LOCATION 2>/dev/null; pm grant com.tvdroid17 android.permission.NEARBY_WIFI_DEVICES 2>/dev/null" >/dev/null
 
-# A reinstall drops the accessibility service on this firmware: verify the binding before Home changes.
-A11Y_BIND_COMMAND='current=$(settings get secure enabled_accessibility_services); [ "$current" = "null" ] && current=; case ":$current:" in *":com.tvdroid17/com.tvdroid17.SourceKeyService:"*) ;; *) current="${current:+$current:}com.tvdroid17/com.tvdroid17.SourceKeyService";; esac; settings put secure enabled_accessibility_services "$current"; settings put secure accessibility_enabled 1'
-a11y_output="$(tv "c=0; for i in 1 2 3 4 5; do $A11Y_BIND_COMMAND; sleep 2; c=\$(dumpsys accessibility | grep -c SourceKeyService); [ \$c -gt 0 ] && break; done; echo a11y-bound=\$c")"
+# A reinstall tears the accessibility binding down and re-putting the same list is a framework no-op:
+# force a re-evaluation with an off/on toggle of accessibility_enabled (after force-stop), then verify
+# the *system* binding through the ActivityManager. dumpsys accessibility still lists the service under
+# "Enabled services" when it is stuck in "Binding services", so it cannot be used as the check.
+A11Y_BIND_COMMAND='settings put secure accessibility_enabled 0; current=$(settings get secure enabled_accessibility_services); [ "$current" = "null" ] && current=; case ":$current:" in *":com.tvdroid17/com.tvdroid17.SourceKeyService:"*) ;; *) current="${current:+$current:}com.tvdroid17/com.tvdroid17.SourceKeyService";; esac; settings put secure enabled_accessibility_services "$current"; settings put secure accessibility_enabled 1'
+a11y_output="$(tv "c=0; for i in 1 2 3 4 5; do am force-stop com.tvdroid17; $A11Y_BIND_COMMAND; sleep 2; am start -n com.tvdroid17/.MainActivity >/dev/null; sleep 2; c=\$(dumpsys activity services com.tvdroid17/.SourceKeyService | grep -c hasBound=true); [ \$c -gt 0 ] && break; sleep 2; done; echo a11y-bound=\$c")"
 printf '%s\n' "$a11y_output"
 if ! printf '%s' "$a11y_output" | grep -qE 'a11y-bound=[1-9][0-9]*'; then
   printf '%s\n' "Accessibility binding failed; Home and the stock launcher were left unchanged." >&2

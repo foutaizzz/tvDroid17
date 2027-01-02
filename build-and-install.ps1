@@ -59,7 +59,11 @@ foreach ($permission in @('ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION', 'NEA
     try { & $adb shell pm grant com.tvdroid17 "android.permission.$permission" 2>$null } catch { }
 }
 
-# Rebind and verify SET/INPUT before changing Home.
+# Rebind and verify SET/INPUT before changing Home. A reinstall tears the accessibility binding
+# down, and re-putting the same list is a framework no-op: force a re-evaluation with an
+# off/on toggle of accessibility_enabled (after force-stop), then verify the *system* binding
+# through the ActivityManager. dumpsys accessibility still lists the service under "Enabled
+# services" when it is stuck in "Binding services", so it cannot be used as the check.
 $a11y = 0
 for ($i = 0; $i -lt 5 -and $a11y -eq 0; $i++) {
     $service = 'com.tvdroid17/com.tvdroid17.SourceKeyService'
@@ -67,10 +71,15 @@ for ($i = 0; $i -lt 5 -and $a11y -eq 0; $i++) {
     $services = @($current -split ':' | ForEach-Object { $_.Trim() } |
         Where-Object { $_ -and $_ -ne 'null' -and $_ -ne $service })
     $services += $service
+    & $adb shell am force-stop com.tvdroid17
+    & $adb shell settings put secure accessibility_enabled 0
     & $adb shell settings put secure enabled_accessibility_services ($services -join ':')
     & $adb shell settings put secure accessibility_enabled 1
     Start-Sleep -Seconds 2
-    $a11y = (& $adb shell dumpsys accessibility | Select-String -Pattern 'SourceKeyService').Count
+    & $adb shell am start -n com.tvdroid17/.MainActivity | Out-Null
+    Start-Sleep -Seconds 2
+    $bound = (& $adb shell dumpsys activity services com.tvdroid17/.SourceKeyService | Out-String)
+    if ($bound -match 'hasBound=true') { $a11y = 1 }
 }
 Write-Host "a11y-bound=$a11y"
 if ($a11y -eq 0) { throw 'Accessibility binding failed; Home and the stock launcher were left unchanged' }
