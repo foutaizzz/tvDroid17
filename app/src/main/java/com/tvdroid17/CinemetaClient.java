@@ -187,7 +187,9 @@ final class CinemetaClient {
             return null;
         }
         Bitmap cropped = Bitmap.createBitmap(logo, bounds[0], bounds[1], bounds[2], bounds[3]);
-        logo.recycle();
+        // Never recycle the source here: createBitmap may alias it, and the logo bitmap is owned
+        // by the image layer from here on. Recycling it crashed the next capture with
+        // "Canvas: trying to use a recycled bitmap".
         return cropped;
     }
 
