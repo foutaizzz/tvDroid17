@@ -1,5 +1,23 @@
 # Changements
 
+## tvDroid 17 — 1.9
+
+**Important — clé de signature.** La clé de release d’origine a été perdue (disque effacé). La 1.9 est donc signée avec une nouvelle clé : toute installation ≤ 1.8 doit être désinstallée avant d’installer la 1.9 (l’ordre personnalisé des tuiles, les caches et le jeton TMDB déposé sur la TV seront réinitialisés ; les réglages du paquet sont conservés).
+
+Démarrage revu, fondations réseau durcies et corrections de stabilité, sans changement des comportements de la 1.8. Deux changements d’affichage sont à noter : l’écran de démarrage n’affiche plus de logo (une barre de chargement façon Mac s’affiche sur le voile noir) et l’accueil attend la première frame complète avant de se dévoiler.
+
+- L’accueil ne se dévoile plus sur un écran noir : l’apparition reste synchronisée avec la première frame complète d’artwork, y compris au démarrage.
+- L’écran de démarrage (voile noir + barre de chargement) remplace le logo ; le service d’accessibilité est re-lié après le démarrage et le réveil de la TV pour que SET/INPUT restent actifs.
+- Le flou de la vitre dépolie (frosted controls) s’exécute hors du thread interface avec un flou gaussien pur Java ; RenderScript est abandonné.
+- Le gel réseau est mutualisé : un cœur borné (`HttpSupport`) donne aux requêtes Cinemeta, TMDB et météo une échéance absolue couvrant les en-têtes et le corps, un watchdog daemon partagé, des redirections manuelles validées à chaque saut et une annulation coopérative.
+- La charge complète des tendances TMDB est plafonnée à 30 secondes ; les files de résumés français et de recherche de bandes-annonces sont bornées.
+- Le cache des résumés français est limité à 500 entrées (le TTL de 30/7 jours existait déjà).
+- Correction d’un crash « Canvas: trying to use a recycled bitmap » dans `FrostedControls` qui relançait l’accueil en boucle environ toutes les 20 secondes ; la capture supplantée n’est plus recyclée.
+- Les grants de permissions facultatives sont désormais sans danger sur les anciennes versions d’Android (`NEARBY_WIFI_DEVICES` n’existe qu’à partir d’Android 13) : l’installation ne s’interrompt plus en cours de route.
+- IDs stables sans collision pour les tuiles de la grille d’applications.
+- Build : cache de build/configuration Gradle ; la release est minifiée (R8) et les ressources réduites.
+- 81 tests JVM (+ Windows lint green, `lintRelease` en CI).
+
 ## tvDroid 17 — 1.8
 
 Corrections du démarrage sans connexion et de l’appui long sur le volume.

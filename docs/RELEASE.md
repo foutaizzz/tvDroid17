@@ -13,7 +13,15 @@ Cette procédure s’applique aux versions 1.x, dont le rendu et les comportemen
 ./gradlew clean testDebugUnitTest assembleDebug assembleRelease lintDebug
 ```
 
-- Installer l’APK signé et faire valider [`docs/VALIDATION.md`](VALIDATION.md) sur la TV.
+- Installer l’APK signé et faire valider [`docs/VALIDATION.md`](VALIDATION.md) sur la TV. Une installation manuelle (`adb install -r`) ne reproduit pas les grants optionnels du script d’installation : réaccorder la localisation, sinon la barre d’état affiche un toast au lieu du SSID :
+
+  ```sh
+  adb shell pm grant com.tvdroid17 android.permission.ACCESS_FINE_LOCATION
+  adb shell pm grant com.tvdroid17 android.permission.ACCESS_COARSE_LOCATION
+  ```
+
+  (`NEARBY_WIFI_DEVICES` n’existe qu’à partir d’Android 13 ; il est ignoré avec une erreur sans conséquence sur les versions antérieures.)
+
 - Committer ce résultat et pousser `main`. Ne pas inclure `app/build/`, le keystore ou les fichiers de mots de passe.
 
 ## 2. Vérifier la CI
@@ -22,29 +30,29 @@ Dans **GitHub → Actions → Build**, vérifier que les deux jobs `linux` et `w
 
 ## 3. Produire et contrôler l’APK signé
 
-Le keystore et son mot de passe restent dans `~/.config/tvdroid17/`, hors du dépôt. Utiliser :
+Le keystore et son mot de passe restent dans `~/.config/tvdroid17/`, hors du dépôt. La clé d’origine a été perdue (disque effacé) ; la clé `tvdroid17` actuelle a été générée le 2027-01-02 (SHA-256 `79:AB:E4:62:7A:CB:3B:7B:45:61:0F:52:2A:0A:7A:31:03:E9:86:EF:23:0D:21:FD:59:99:EC:C9:81:66:D2:F8`), son mot de passe étant sauvegardé dans `release-storepass.txt` à côté d’elle. Toute version signée avec cette clé est incompatible avec les ≤ 1.8 : une désinstallation préalable est obligatoire. Utiliser :
 
 ```sh
 ./sign-release.sh
 ```
 
-Le script reconstruit la release, signe l’APK et vérifie la signature. Pour la 1.8, le fichier attendu est :
+Le script reconstruit la release, signe l’APK et vérifie la signature. Pour la 1.9, le fichier attendu est :
 
 ```text
-app/build/outputs/apk/release/tvDroid17-v1.8.apk
+app/build/outputs/apk/release/tvDroid17-v1.9.apk
 ```
 
 Ne pas signer un APK issu d’un autre commit que celui validé sur la TV. En cas de doute, repartir du commit candidat propre et refaire build, signature et vérification.
 
 ## 4. Créer le tag et la Release GitHub
 
-- Créer un **nouveau tag** correspondant exactement à la version, par exemple `v1.8`, sur le commit validé.
+- Créer un **nouveau tag** correspondant exactement à la version, par exemple `v1.9`, sur le commit validé.
 - Ne jamais déplacer `v1.0.0` ni un autre tag déjà publié.
 - Créer une Release GitHub avec :
-  - **Tag** : `v1.8` ;
-  - **Titre** : `tvDroid 17 v1.8` ;
+  - **Tag** : `v1.9` ;
+  - **Titre** : `tvDroid 17 v1.9` ;
   - **Description** : la section correspondante de `CHANGELOG.md` ;
-  - **Asset** : `tvDroid17-v1.8.apk`.
+  - **Asset** : `tvDroid17-v1.9.apk`.
 - Laisser la release en **draft** tant que l’asset et les notes n’ont pas été relus, puis la publier explicitement.
 
 Les versions 1.1 et 1.2 ont servi d’étapes de validation. Il n’est pas nécessaire de créer rétroactivement leurs releases si seule la dernière version stable est proposée au téléchargement.
@@ -55,7 +63,7 @@ Les versions 1.1 et 1.2 ont servi d’étapes de validation. Il n’est pas néc
 - Télécharger l’asset et comparer son SHA-256 avec le fichier local :
 
 ```sh
-sha256sum app/build/outputs/apk/release/tvDroid17-v1.8.apk
+sha256sum app/build/outputs/apk/release/tvDroid17-v1.9.apk
 ```
 
 - Vérifier que les commandes d’installation du README correspondent à cette version.
